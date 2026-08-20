@@ -7,6 +7,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.media.audiofx.Equalizer
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -24,10 +25,12 @@ import java.net.URLConnection
 class MainActivity : AudioServiceActivity() {
     companion object {
         private const val CHANNEL = "somax/device_music"
+        private const val EQUALIZER_CHANNEL = "somax/equalizer"
         private const val AUDIO_PERMISSION_REQUEST_CODE = 4102
     }
 
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var equalizer: Equalizer? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -42,6 +45,27 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, EQUALIZER_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "initialize" -> { if (equalizer == null) equalizer = Equalizer(0, 0); result.success(true) }
+                        "setEnabled" -> { equalizer?.enabled = call.argument<Boolean>("enabled") ?: false; result.success(null) }
+                        "setBandLevel" -> {
+                            val effect=equalizer; val band=call.argument<Int>("band")?:0; val requested=call.argument<Int>("level")?:0
+                            if(effect==null || band !in 0 until effect.numberOfBands.toInt()) result.error("invalid_band","Band unavailable",null)
+                            else { val range=effect.bandLevelRange; effect.setBandLevel(band.toShort(),requested.coerceIn(range[0].toInt(),range[1].toInt()).toShort()); result.success(null) }
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch(error:Exception){result.error("equalizer_error",error.message,null)}
+            }
+    }
+
+    override fun onDestroy() {
+        equalizer?.release()
+        equalizer = null
+        super.onDestroy()
     }
 
     private fun handleRequestAudioPermission(result: MethodChannel.Result) {

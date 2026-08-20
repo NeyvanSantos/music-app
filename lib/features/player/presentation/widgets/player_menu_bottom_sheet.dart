@@ -5,6 +5,7 @@ import 'package:music_app/core/theme/app_colors.dart';
 import 'package:music_app/features/player/presentation/providers/sleep_timer_provider.dart';
 import 'package:music_app/features/player/presentation/providers/player_provider.dart';
 import 'package:music_app/features/player/presentation/widgets/add_to_playlist_sheet.dart';
+import 'package:music_app/features/player/presentation/widgets/equalizer_sheet.dart';
 
 class PlayerMenuBottomSheet extends ConsumerWidget {
   const PlayerMenuBottomSheet({super.key});
@@ -177,7 +178,9 @@ class PlayerMenuBottomSheet extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
+      isScrollControlled: true,
+      builder: (_) => const EqualizerSheet(),
+      /*builder: (context) => Container(
         padding: const EdgeInsets.all(24),
         decoration: const BoxDecoration(
           color: Color(0xFF121212),
@@ -216,7 +219,7 @@ class PlayerMenuBottomSheet extends ConsumerWidget {
             const SizedBox(height: 16),
           ],
         ),
-      ),
+      ),*/
     );
   }
 }

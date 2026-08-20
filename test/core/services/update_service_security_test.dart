@@ -82,7 +82,8 @@ void main() {
             'id': 1,
             'channel': 'stable',
             'latest_version': '2.3.14+24',
-            'update_url': 'https://somax-app.surge.sh/somax.apk',
+            'update_url':
+                'https://www.dropbox.com/scl/fi/example/somax.apk?dl=1',
             'apk_sha256':
                 '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
             'is_mandatory': true,
@@ -92,7 +93,8 @@ void main() {
             'id': 2,
             'channel': 'preview',
             'latest_version': '2.3.15+25',
-            'update_url': 'https://somax-app.surge.sh/somax-preview.apk',
+            'update_url':
+                'https://www.dropbox.com/scl/fi/example/somax-preview.apk?dl=1',
             'apk_sha256':
                 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210',
             'is_mandatory': false,
@@ -113,7 +115,8 @@ void main() {
           {
             'id': 1,
             'latest_version': '2.3.14+24',
-            'update_url': 'https://somax-app.surge.sh/somax.apk',
+            'update_url':
+                'https://www.dropbox.com/scl/fi/example/somax.apk?dl=1',
             'apk_sha256':
                 '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
             'is_mandatory': true,

@@ -1,708 +1,503 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:music_app/core/theme/app_colors.dart';
-import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:music_app/features/library/presentation/providers/library_providers.dart';
-import 'package:music_app/core/providers/auth_provider.dart';
-import 'package:music_app/features/player/presentation/providers/player_provider.dart';
+import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:music_app/core/models/playlist_model.dart';
 import 'package:music_app/core/models/song_model.dart';
+import 'package:music_app/core/providers/songs_cache_provider.dart';
+import 'package:music_app/core/theme/app_colors.dart';
+import 'package:music_app/features/library/presentation/providers/library_providers.dart';
 import 'package:music_app/features/library/presentation/widgets/create_playlist_dialog.dart';
+import 'package:music_app/features/player/presentation/providers/player_provider.dart';
+import 'package:music_app/features/player/presentation/widgets/song_options_bottom_sheet.dart';
 
-/// Library Screen — Nocturne.
-///
-/// Reproduz o design Stitch: Liked Songs card com gradiente roxo,
-/// grid de playlists, e lista de músicas recentemente adicionadas.
-/// Seção de Playlists Grid com rebuild isolado
-class _PlaylistsGridSection extends ConsumerWidget {
-  const _PlaylistsGridSection();
+enum _LibraryView { playlists, liked, downloads, device }
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final playlists = ref.watch(userPlaylistsProvider);
-
-    final children = <Widget>[
-      Expanded(child: _NewPlaylistCard()),
-      const SizedBox(width: 12),
-    ];
-
-    if (playlists.isNotEmpty) {
-      children.add(
-        Expanded(
-          child: _PlaylistGridCard(
-            id: playlists[0].id,
-            title: playlists[0].name,
-            subtitle: playlists[0].description ??
-                '${playlists[0].songIds.length} músicas',
-            color: Color(playlists[0].color ?? 0xFF3A2060),
-            onTap: () {
-              context.push('/playlist/${playlists[0].id}', extra: playlists[0]);
-            },
-          ),
-        ),
-      );
-      children.add(const SizedBox(width: 12));
-    }
-    if (playlists.length > 1) {
-      children.add(
-        Expanded(
-          child: _PlaylistGridCard(
-            id: playlists[1].id,
-            title: playlists[1].name,
-            subtitle: playlists[1].description ??
-                '${playlists[1].songIds.length} músicas',
-            color: Color(playlists[1].color ?? 0xFF203050),
-            onTap: () {
-              context.push('/playlist/${playlists[1].id}', extra: playlists[1]);
-            },
-          ),
-        ),
-      );
-    } else {
-      children.add(const Expanded(child: SizedBox.shrink()));
-      if (playlists.isEmpty) {
-        children.add(const SizedBox(width: 12));
-        children.add(const Expanded(child: SizedBox.shrink()));
-      }
-    }
-
-    return Row(children: children);
-  }
-}
-
-/// Seção de Músicas Recentes com rebuild isolado
-class _RecentlyAddedSection extends ConsumerWidget {
-  const _RecentlyAddedSection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final favorites = ref.watch(favoriteSongsProvider);
-
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: favorites.isEmpty
-          ? Padding(
-              padding: const EdgeInsets.all(24.0),
-              child: Center(
-                child: Text(
-                  'Nenhuma música na biblioteca ainda.',
-                  style: GoogleFonts.inter(
-                    color: AppColors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            )
-          : Column(
-              children: favorites.take(10).map((song) {
-                return _RecentTrackItem(song: song);
-              }).toList(),
-            ),
-    );
-  }
-}
-
-class LibraryPage extends ConsumerWidget {
+class LibraryPage extends ConsumerStatefulWidget {
   const LibraryPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isGuest = ref.watch(isGuestProvider);
+  ConsumerState<LibraryPage> createState() => _LibraryPageState();
+}
 
-    if (isGuest) {
-      return Scaffold(
-        backgroundColor: AppColors.background,
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.lock_person_rounded,
-                    color: AppColors.primary,
-                    size: 64,
-                  ),
-                ),
-                const SizedBox(height: 32),
-                Text(
-                  'Sua Biblioteca',
-                  style: GoogleFonts.manrope(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Faça login para salvar suas músicas favoritas e criar playlists personalizadas.',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.inter(
-                    fontSize: 16,
-                    color: AppColors.onSurfaceVariant,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 48),
-                SizedBox(
-                  width: double.infinity,
-                  height: 56,
-                  child: ElevatedButton(
-                    onPressed: () =>
-                        ref.read(authControllerProvider.notifier).signOut(),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: AppColors.onPrimary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    child: Text(
-                      'FAZER LOGIN AGORA',
-                      style: GoogleFonts.manrope(
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.5,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
+class _LibraryPageState extends ConsumerState<LibraryPage> {
+  final _searchController = TextEditingController();
+  _LibraryView _view = _LibraryView.playlists;
+  bool _alphabetical = false;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final playlists = ref.watch(userPlaylistsProvider);
+    final liked = ref.watch(favoriteSongsProvider);
+    final downloads = ref.watch(downloadedSongsProvider);
+    final device = ref.watch(deviceSongsProvider);
+    final deviceCount = device.value?.length;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: 160),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ─── Section Header ───────────────────────────
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+        child: CustomScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Coleção Pessoal',
-                      style: GoogleFonts.inter(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.onSurfaceVariant,
-                        letterSpacing: 3,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Sua Biblioteca',
-                          style: GoogleFonts.manrope(
-                            fontSize: 32,
+                    Text('Sua Biblioteca',
+                        style: GoogleFonts.manrope(
+                            fontSize: 28,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.onSurface,
-                            letterSpacing: -0.5,
-                          ),
-                        ),
-                        const Row(
-                          children: [
-                            _FilterChip(label: 'Playlists'),
-                            SizedBox(width: 8),
-                            _FilterChip(label: 'Álbuns'),
-                          ],
-                        ),
-                      ],
+                            color: AppColors.onSurface)),
+                    const SizedBox(height: 4),
+                    Text('Sua música, organizada do seu jeito.',
+                        style: GoogleFonts.inter(
+                            fontSize: 13, color: AppColors.onSurfaceVariant)),
+                    const SizedBox(height: 18),
+                    _LibrarySummary(
+                      playlists: playlists.length,
+                      liked: liked.length,
+                      downloads: downloads.length,
+                      device: deviceCount,
                     ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
-              // ─── Liked Songs Card (Gradient) ──────────────
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 24),
-                child: _LikedSongsCard(),
-              ),
-
-              const SizedBox(height: 24),
-
-              // ─── Your Playlists ───────────────────────────
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Suas Playlists',
-                      style: GoogleFonts.manrope(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.onSurface,
-                      ),
+                    const SizedBox(height: 18),
+                    _ViewSelector(
+                      selected: _view,
+                      onChanged: (value) {
+                        if (value == _LibraryView.downloads) {
+                          ref.invalidate(downloadedSongsProvider);
+                        } else if (value == _LibraryView.device) {
+                          ref.invalidate(deviceSongsProvider);
+                        }
+                        setState(() => _view = value);
+                      },
                     ),
+                    const SizedBox(height: 14),
                     Row(
                       children: [
-                        Text(
-                          'Ver Todas',
-                          style: GoogleFonts.inter(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.primary,
+                        Expanded(
+                          child: TextField(
+                            controller: _searchController,
+                            onChanged: (_) => setState(() {}),
+                            style: const TextStyle(color: AppColors.onSurface),
+                            decoration: InputDecoration(
+                              hintText: _view == _LibraryView.playlists
+                                  ? 'Buscar playlist'
+                                  : 'Buscar música ou artista',
+                              prefixIcon: const Icon(Icons.search_rounded),
+                              suffixIcon: _searchController.text.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: 'Limpar busca',
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        setState(() {});
+                                      },
+                                      icon: const Icon(Icons.close_rounded),
+                                    ),
+                              filled: true,
+                              fillColor: AppColors.surfaceContainerHigh,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
                           ),
-                        ),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          color: AppColors.primary,
-                          size: 18,
                         ),
                         const SizedBox(width: 8),
-                        IconButton(
-                          onPressed: () => CreatePlaylistDialog.show(context),
-                          icon: const Icon(Icons.add_circle_outline_rounded),
-                          color: AppColors.primary,
-                          iconSize: 24,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
+                        IconButton.filledTonal(
+                          tooltip: _alphabetical
+                              ? 'Ordem de adição'
+                              : 'Ordem alfabética',
+                          onPressed: () =>
+                              setState(() => _alphabetical = !_alphabetical),
+                          icon: Icon(_alphabetical
+                              ? Icons.sort_by_alpha_rounded
+                              : Icons.swap_vert_rounded),
                         ),
                       ],
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
-
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 24),
-                child: _PlaylistsGridSection(),
-              ),
-
-              const SizedBox(height: 40),
-
-              // ─── Recently Added ───────────────────────────
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Text(
-                  'Adicionadas Recentemente',
-                  style: GoogleFonts.manrope(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.onSurface,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // ─── Track List ───────────────────────────────
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 24),
-                child: _RecentlyAddedSection(),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ═══════════════════════════════════════════════════════════
-// FILTER CHIP
-// ═══════════════════════════════════════════════════════════
-
-class _FilterChip extends StatelessWidget {
-  final String label;
-
-  const _FilterChip({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: GoogleFonts.inter(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: AppColors.onSurface,
-        ),
-      ),
-    );
-  }
-}
-
-// ═══════════════════════════════════════════════════════════
-// LIKED SONGS CARD
-// ═══════════════════════════════════════════════════════════
-
-class _LikedSongsCard extends ConsumerWidget {
-  const _LikedSongsCard();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final favoritesCount =
-        ref.watch(favoriteSongsProvider.select((s) => s.length));
-
-    return Container(
-      height: 280,
-      width: double.infinity,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: [
-            AppColors.primary,
-            AppColors.primaryDim,
+            ),
+            ..._content(playlists, liked, downloads, device),
+            const SliverToBoxAdapter(child: SizedBox(height: 170)),
           ],
         ),
       ),
-      child: Stack(
-        children: [
-          // Background heart
-          Positioned(
-            top: 24,
-            right: 24,
-            child: Icon(
-              Icons.favorite_rounded,
-              size: 120,
-              color: AppColors.onPrimary.withValues(alpha: 0.1),
-            ),
-          ),
-          // Background glow
-          Positioned(
-            bottom: -60,
-            left: -60,
-            child: Container(
-              width: 200,
-              height: 200,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.secondary.withValues(alpha: 0.15),
+      floatingActionButton: _view == _LibraryView.playlists
+          ? FloatingActionButton(
+              tooltip: 'Criar playlist',
+              onPressed: () => CreatePlaylistDialog.show(context),
+              child: const Icon(Icons.add_rounded),
+            )
+          : null,
+    );
+  }
+
+  List<Widget> _content(
+    List<PlaylistModel> playlists,
+    List<SongModel> liked,
+    List<SongModel> downloads,
+    AsyncValue<List<SongModel>> device,
+  ) {
+    switch (_view) {
+      case _LibraryView.playlists:
+        return [_playlistGrid(playlists)];
+      case _LibraryView.liked:
+        return [
+          _songsList(_filterSongs(liked), emptyLabel: 'Nenhuma música curtida')
+        ];
+      case _LibraryView.downloads:
+        return [
+          _songsList(_filterSongs(downloads),
+              emptyLabel: 'Nenhum download disponível')
+        ];
+      case _LibraryView.device:
+        return [
+          device.when(
+            loading: () => const SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(child: CircularProgressIndicator())),
+            error: (_, __) => SliverFillRemaining(
+              hasScrollBody: false,
+              child: _EmptyState(
+                icon: Icons.folder_off_rounded,
+                title: 'Não foi possível ler o aparelho',
+                actionLabel: 'Tentar novamente',
+                onAction: () => ref.invalidate(deviceSongsProvider),
               ),
             ),
+            data: (songs) => _songsList(_filterSongs(songs),
+                emptyLabel: 'Nenhuma música encontrada no aparelho'),
           ),
-          // Content
-          Padding(
-            padding: const EdgeInsets.all(28),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                // Icon
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: const Icon(
-                    Icons.favorite_rounded,
-                    color: AppColors.onPrimary,
-                    size: 28,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Músicas Curtidas',
-                  style: GoogleFonts.manrope(
-                    fontSize: 36,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.onPrimary,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '$favoritesCount músicas salvas na sua coleção',
-                  style: GoogleFonts.inter(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.onPrimary.withValues(alpha: 0.7),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: AppColors.onPrimary,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.play_arrow_rounded,
-                        color: AppColors.primary,
-                        size: 24,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Ouvir Coleção',
-                        style: GoogleFonts.inter(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ];
+    }
+  }
+
+  Widget _playlistGrid(List<PlaylistModel> source) {
+    final query = _searchController.text.trim().toLowerCase();
+    final playlists = source
+        .where((playlist) => playlist.name.toLowerCase().contains(query))
+        .toList();
+    if (_alphabetical) {
+      playlists
+          .sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    }
+    if (playlists.isEmpty) {
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: _EmptyState(
+          icon: Icons.queue_music_rounded,
+          title: query.isEmpty
+              ? 'Crie sua primeira playlist'
+              : 'Nenhuma playlist encontrada',
+          actionLabel: query.isEmpty ? 'Criar playlist' : null,
+          onAction:
+              query.isEmpty ? () => CreatePlaylistDialog.show(context) : null,
+        ),
+      );
+    }
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      sliver: SliverGrid.builder(
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          mainAxisSpacing: 14,
+          crossAxisSpacing: 14,
+          childAspectRatio: .82,
+        ),
+        itemCount: playlists.length,
+        itemBuilder: (_, index) => _PlaylistCard(playlist: playlists[index]),
+      ),
+    );
+  }
+
+  List<SongModel> _filterSongs(List<SongModel> source) {
+    final query = _searchController.text.trim().toLowerCase();
+    final songs = source.where((song) {
+      return song.title.toLowerCase().contains(query) ||
+          song.artist.toLowerCase().contains(query);
+    }).toList();
+    if (_alphabetical) {
+      songs.sort(
+          (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    }
+    return songs;
+  }
+
+  Widget _songsList(List<SongModel> songs, {required String emptyLabel}) {
+    if (songs.isEmpty) {
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: _EmptyState(icon: Icons.music_note_rounded, title: emptyLabel),
+      );
+    }
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      sliver: SliverList.builder(
+        itemCount: songs.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) return _PlayAllBar(songs: songs);
+          return _LibrarySongTile(song: songs[index - 1], queue: songs);
+        },
       ),
     );
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// PLAYLIST GRID CARD
-// ═══════════════════════════════════════════════════════════
-
-class _PlaylistGridCard extends StatelessWidget {
-  final String id;
-  final String title;
-  final String subtitle;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _PlaylistGridCard({
-    required this.id,
-    required this.title,
-    required this.subtitle,
-    required this.color,
-    required this.onTap,
-  });
+class _ViewSelector extends StatelessWidget {
+  const _ViewSelector({required this.selected, required this.onChanged});
+  final _LibraryView selected;
+  final ValueChanged<_LibraryView> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AspectRatio(
-              aspectRatio: 1,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Center(
-                  child: Icon(
-                    Icons.music_note_rounded,
-                    color: Colors.white.withValues(alpha: 0.3),
-                    size: 28,
-                  ),
-                ),
-              ),
+    const items = {
+      _LibraryView.playlists: ('Playlists', Icons.queue_music_rounded),
+      _LibraryView.liked: ('Curtidas', Icons.favorite_rounded),
+      _LibraryView.downloads: ('Downloads', Icons.download_done_rounded),
+      _LibraryView.device: ('No aparelho', Icons.smartphone_rounded),
+    };
+    return SizedBox(
+      height: 42,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: items.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, index) {
+          final entry = items.entries.elementAt(index);
+          final active = selected == entry.key;
+          return FilterChip(
+            selected: active,
+            showCheckmark: false,
+            avatar: Icon(entry.value.$2, size: 17),
+            label: Text(entry.value.$1),
+            onSelected: (_) => onChanged(entry.key),
+            selectedColor: AppColors.primary,
+            backgroundColor: AppColors.surfaceContainerHigh,
+            labelStyle: TextStyle(
+              color: active ? AppColors.onPrimary : AppColors.onSurface,
+              fontWeight: FontWeight.w600,
             ),
-            const SizedBox(height: 10),
-            Text(
-              title,
-              style: GoogleFonts.manrope(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppColors.onSurface,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            Text(
-              subtitle,
-              style: GoogleFonts.inter(
-                fontSize: 11,
-                color: AppColors.onSurfaceVariant,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            side: BorderSide.none,
+          );
+        },
       ),
     );
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// NEW PLAYLIST CARD
-// ═══════════════════════════════════════════════════════════
+class _LibrarySummary extends StatelessWidget {
+  const _LibrarySummary(
+      {required this.playlists,
+      required this.liked,
+      required this.downloads,
+      required this.device});
+  final int playlists, liked, downloads;
+  final int? device;
 
-class _NewPlaylistCard extends ConsumerWidget {
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return GestureDetector(
-      onTap: () => CreatePlaylistDialog.show(context),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AspectRatio(
-              aspectRatio: 1,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: AppColors.outlineVariant.withValues(alpha: 0.3),
-                    width: 2,
-                    strokeAlign: BorderSide.strokeAlignInside,
-                  ),
-                ),
+  Widget build(BuildContext context) {
+    final items = [
+      ('Playlists', playlists),
+      ('Curtidas', liked),
+      ('Downloads', downloads),
+      ('Aparelho', device)
+    ];
+    return Row(
+      children: items
+          .map((item) => Expanded(
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.add_rounded,
-                      color: AppColors.onSurfaceVariant,
-                      size: 32,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Criar Nova',
-                      style: GoogleFonts.inter(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Nova Playlist',
-              style: GoogleFonts.manrope(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppColors.onSurface,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            Text(
-              'Começar do zero',
-              style: GoogleFonts.inter(
-                fontSize: 11,
-                color: AppColors.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(item.$2?.toString() ?? '—',
+                          style: GoogleFonts.manrope(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.onSurface)),
+                      Text(item.$1,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.inter(
+                              fontSize: 10, color: AppColors.onSurfaceVariant)),
+                    ]),
+              ))
+          .toList(),
     );
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// RECENT TRACK ITEM
-// ═══════════════════════════════════════════════════════════
-
-class _RecentTrackItem extends ConsumerWidget {
-  final SongModel song;
-
-  const _RecentTrackItem({required this.song});
+class _PlaylistCard extends ConsumerWidget {
+  const _PlaylistCard({required this.playlist});
+  final PlaylistModel playlist;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final cache = ref.watch(songsCacheProvider);
+    final songs =
+        playlist.songIds.map((id) => cache[id]).whereType<SongModel>().toList();
+    final cover = playlist.coverUrl ??
+        (songs.isEmpty ? null : songs.first.effectiveThumbnailUrl);
     return InkWell(
-      onTap: () {
-        ref.read(playerProvider.notifier).setSong(song);
-      },
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: AppColors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
-                image: song.effectiveThumbnailUrl.isNotEmpty
-                    ? DecorationImage(
-                        image: NetworkImage(song.effectiveThumbnailUrl),
-                        fit: BoxFit.cover,
-                      )
-                    : null,
-              ),
-              child: song.effectiveThumbnailUrl.isEmpty
-                  ? Icon(
-                      Icons.music_note_rounded,
-                      color: AppColors.primary.withValues(alpha: 0.4),
-                      size: 22,
-                    )
-                  : null,
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    song.title,
-                    style: GoogleFonts.inter(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.onSurface,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    song.artist,
-                    style: GoogleFonts.inter(
-                      fontSize: 13,
-                      color: AppColors.onSurfaceVariant,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.more_vert_rounded),
-              color: AppColors.onSurfaceVariant,
-              iconSize: 20,
-              onPressed: () {},
-            ),
-          ],
-        ),
-      ),
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => context.push('/playlist/${playlist.id}', extra: playlist),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+            child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Stack(fit: StackFit.expand, children: [
+            if (cover != null && cover.isNotEmpty)
+              CachedNetworkImage(
+                  imageUrl: cover,
+                  fit: BoxFit.cover,
+                  errorWidget: (_, __, ___) =>
+                      _PlaylistFallback(color: playlist.color))
+            else
+              _PlaylistFallback(color: playlist.color),
+            Positioned(
+                right: 8,
+                bottom: 8,
+                child: IconButton.filled(
+                  tooltip: 'Reproduzir playlist',
+                  onPressed: songs.isEmpty
+                      ? null
+                      : () => ref
+                          .read(playerProvider.notifier)
+                          .setSong(songs.first, newQueue: songs),
+                  icon: const Icon(Icons.play_arrow_rounded),
+                )),
+          ]),
+        )),
+        const SizedBox(height: 8),
+        Text(playlist.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(
+                fontWeight: FontWeight.w700, color: AppColors.onSurface)),
+        Text(
+            '${playlist.songIds.length} música${playlist.songIds.length == 1 ? '' : 's'}',
+            style: GoogleFonts.inter(
+                fontSize: 12, color: AppColors.onSurfaceVariant)),
+      ]),
     );
   }
+}
+
+class _PlaylistFallback extends StatelessWidget {
+  const _PlaylistFallback({this.color});
+  final int? color;
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: Color(color ?? 0xFF292929),
+        child: const Icon(Icons.queue_music_rounded,
+            size: 54, color: Colors.white54),
+      );
+}
+
+class _PlayAllBar extends ConsumerWidget {
+  const _PlayAllBar({required this.songs});
+  final List<SongModel> songs;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
+        child: Row(children: [
+          Expanded(
+              child: Text(
+                  '${songs.length} música${songs.length == 1 ? '' : 's'}',
+                  style: GoogleFonts.inter(color: AppColors.onSurfaceVariant))),
+          TextButton.icon(
+              onPressed: () => ref
+                  .read(playerProvider.notifier)
+                  .setSong(songs.first, newQueue: songs),
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Reproduzir')),
+        ]),
+      );
+}
+
+class _LibrarySongTile extends ConsumerWidget {
+  const _LibrarySongTile({required this.song, required this.queue});
+  final SongModel song;
+  final List<SongModel> queue;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ListTile(
+        onTap: () =>
+            ref.read(playerProvider.notifier).setSong(song, newQueue: queue),
+        leading: ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: SizedBox(
+              width: 52,
+              height: 52,
+              child: song.effectiveThumbnailUrl.isEmpty
+                  ? const ColoredBox(
+                      color: AppColors.surfaceContainerHigh,
+                      child: Icon(Icons.music_note_rounded))
+                  : CachedNetworkImage(
+                      imageUrl: song.effectiveThumbnailUrl,
+                      fit: BoxFit.cover,
+                      memCacheWidth: 110,
+                      errorWidget: (_, __, ___) =>
+                          const Icon(Icons.music_note_rounded))),
+        ),
+        title: Text(song.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(
+                fontWeight: FontWeight.w600, color: AppColors.onSurface)),
+        subtitle: Text(song.artist,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(
+                fontSize: 12, color: AppColors.onSurfaceVariant)),
+        trailing: IconButton(
+          tooltip: 'Mais opções',
+          onPressed: () => showModalBottomSheet(
+              context: context,
+              backgroundColor: Colors.transparent,
+              isScrollControlled: true,
+              builder: (_) => SongOptionsBottomSheet(song: song)),
+          icon: const Icon(Icons.more_vert_rounded),
+        ),
+      );
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState(
+      {required this.icon,
+      required this.title,
+      this.actionLabel,
+      this.onAction});
+  final IconData icon;
+  final String title;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  @override
+  Widget build(BuildContext context) => Center(
+          child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 54, color: AppColors.onSurfaceVariant),
+          const SizedBox(height: 12),
+          Text(title,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(color: AppColors.onSurfaceVariant)),
+          if (actionLabel != null) ...[
+            const SizedBox(height: 12),
+            FilledButton(onPressed: onAction, child: Text(actionLabel!))
+          ],
+        ]),
+      ));
 }

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:video_player/video_player.dart';
 import 'package:music_app/core/services/youtube_service.dart';
@@ -116,17 +118,26 @@ class MusicHandler extends BaseAudioHandler with QueueHandler {
         }
       }
 
-      final streamUrl = await YouTubeService.getStreamUrl(currentId).timeout(
-        const Duration(seconds: 15),
-        onTimeout: () => throw Exception('Timeout ao obter link do YouTube'),
-      );
-
-      if (streamUrl == null) throw Exception('Link de áudio não disponível');
-
-      _videoPlayerController = VideoPlayerController.networkUrl(
-        Uri.parse(streamUrl),
-        videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: true),
-      );
+      if (song.source == SongSource.local && song.audioUrl != null) {
+        final uri = Uri.parse(song.audioUrl!);
+        _videoPlayerController = uri.scheme == 'content'
+            ? VideoPlayerController.contentUri(uri)
+            : VideoPlayerController.file(
+                File(uri.scheme == 'file' ? uri.toFilePath() : song.audioUrl!),
+                videoPlayerOptions:
+                    VideoPlayerOptions(allowBackgroundPlayback: true),
+              );
+      } else {
+        final streamUrl = await YouTubeService.getStreamUrl(currentId).timeout(
+          const Duration(seconds: 15),
+          onTimeout: () => throw Exception('Timeout ao obter link do YouTube'),
+        );
+        if (streamUrl == null) throw Exception('Áudio indisponível');
+        _videoPlayerController = VideoPlayerController.networkUrl(
+          Uri.parse(streamUrl),
+          videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: true),
+        );
+      }
 
       await _videoPlayerController!.initialize().timeout(
             const Duration(seconds: 10),

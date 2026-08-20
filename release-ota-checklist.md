@@ -1,35 +1,36 @@
 # Release OTA Checklist
 
+> Regra de publicacao: o APK e enviado manualmente ao Dropbox. Nao usar outros servicos de hospedagem.
+
 ## Antes do build
 
-- Confirmar que `pubspec.yaml` está com a versão correta ou rodar `python scripts/prepare_release.py`
-- Confirmar que `firestore.rules` e o RLS do Supabase já estão publicados
-- Garantir que o link final do APK será HTTPS e com `dl=1`
+- Confirmar que `pubspec.yaml` esta com a versao correta
+- Confirmar que `firestore.rules` e o RLS do Supabase ja estao publicados
+- Garantir que o link final do APK sera HTTPS e com `dl=1`
 
 ## Durante o release
 
 - Gerar o APK release
 - Gerar o `SHA-256` do APK
-- Conferir se o SQL do release contém `latest_version`, `update_url` e `apk_sha256`
-- Salvar o SQL em `build/release_metadata/latest_release.sql`
+- Conferir se o SQL contem `latest_version`, `update_url` e `apk_sha256`
 
-## Publicação
+## Publicacao
 
-- Subir o APK para o destino final
+- Subir o APK manualmente para o Dropbox
 - Validar que o link abre o download direto do APK
-- Executar o `UPDATE app_version_config` no Supabase com o hash do APK publicado
+- Rodar `python scripts/prepare_release.py --skip-build --update-url "LINK_DO_DROPBOX"`
+- Executar o `UPDATE app_version_config` no Supabase com o hash publicado
 
-## Verificação manual em aparelho real
+## Verificacao manual em aparelho real
 
-- Instalar a versão anterior do app
-- Abrir o app e confirmar que o overlay de update aparece
-- Executar o download OTA
-- Confirmar que a instalação inicia sem erro de checksum
-- Abrir a nova versão e confirmar que o overlay não entra em loop
-- Validar ao menos login, busca, player e biblioteca
+- Instalar a versao anterior do app
+- Abrir o app e confirmar que o aviso de update aparece
+- Executar o download OTA e confirmar que a instalacao inicia
+- Abrir a nova versao e confirmar que o aviso nao entra em loop
+- Validar login, busca, player e biblioteca
 
 ## Depois do release
 
-- Arquivar ou copiar o hash usado no release
+- Arquivar o hash usado no release
 - Guardar o SQL final aplicado
-- Registrar qualquer falha observada no processo antes do próximo release
+- Registrar qualquer falha antes do proximo release

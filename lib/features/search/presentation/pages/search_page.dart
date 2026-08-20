@@ -7,9 +7,6 @@ import 'package:music_app/features/search/presentation/providers/search_provider
 import 'package:music_app/core/models/song_model.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:music_app/features/player/presentation/providers/player_provider.dart';
-import 'package:music_app/core/providers/auth_provider.dart';
-import 'package:music_app/core/widgets/login_notice_sheet.dart';
-import 'package:music_app/features/library/presentation/providers/library_providers.dart';
 import 'package:music_app/features/search/presentation/providers/search_history_provider.dart';
 import 'package:music_app/core/models/search_history_model.dart';
 import 'package:music_app/features/player/presentation/widgets/song_options_bottom_sheet.dart';
@@ -102,18 +99,7 @@ class SearchPage extends ConsumerWidget {
                       style: const TextStyle(color: Colors.white),
                     ),
                   ),
-                  data: (songs) => ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: songs.length,
-                    itemBuilder: (context, index) {
-                      final song = songs[index];
-                      return _YouTubeResultTile(
-                        song: song,
-                        allResults: songs,
-                      );
-                    },
-                  ),
+                  data: (songs) => _OrganizedResults(songs: songs),
                 ),
 
               const SizedBox(height: 40),
@@ -176,6 +162,8 @@ class SearchPage extends ConsumerWidget {
 // SUGGESTION CARD
 // ═══════════════════════════════════════════════════════════
 
+// Kept for the empty-state suggestions that will be populated dynamically.
+// ignore: unused_element
 class _SuggestionCard extends StatelessWidget {
   final String title;
   final String artist;
@@ -249,6 +237,78 @@ class _SuggestionCard extends StatelessWidget {
 // ═══════════════════════════════════════════════════════════
 // HISTORY ITEM
 // ═══════════════════════════════════════════════════════════
+
+class _OrganizedResults extends StatelessWidget {
+  const _OrganizedResults({required this.songs});
+  final List<SongModel> songs;
+
+  @override
+  Widget build(BuildContext context) {
+    final artists = <String, SongModel>{};
+    for (final song in songs) {
+      artists.putIfAbsent(song.artist, () => song);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (artists.isNotEmpty) ...[
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Text('Artistas',
+              style: GoogleFonts.manrope(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.onSurface)),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+            height: 116,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              itemCount: artists.length.clamp(0, 10),
+              separatorBuilder: (_, __) => const SizedBox(width: 16),
+              itemBuilder: (_, index) {
+                final entry = artists.entries.elementAt(index);
+                return SizedBox(
+                    width: 80,
+                    child: Column(children: [
+                      ClipOval(
+                          child: CachedNetworkImage(
+                              imageUrl: entry.value.effectiveThumbnailUrl,
+                              width: 72,
+                              height: 72,
+                              fit: BoxFit.cover,
+                              errorWidget: (_, __, ___) => const ColoredBox(
+                                  color: AppColors.surfaceContainerHigh,
+                                  child: Icon(Icons.person)))),
+                      const SizedBox(height: 6),
+                      Text(entry.key,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.inter(
+                              fontSize: 12,
+                              color: AppColors.onSurface,
+                              fontWeight: FontWeight.w600))
+                    ]));
+              },
+            )),
+        Padding(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 6),
+            child: Text('Músicas',
+                style: GoogleFonts.manrope(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.onSurface))),
+      ],
+      ListView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: songs.length,
+          itemBuilder: (context, index) =>
+              _YouTubeResultTile(song: songs[index], allResults: songs)),
+    ]);
+  }
+}
 
 class _YouTubeResultTile extends ConsumerWidget {
   final SongModel song;

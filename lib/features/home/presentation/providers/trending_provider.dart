@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:music_app/core/models/song_model.dart';
 import 'package:music_app/core/services/youtube_service.dart';
 import 'package:music_app/core/providers/songs_cache_provider.dart';
+import 'package:music_app/core/services/deezer_chart_service.dart';
 
 /// Provider que busca as músicas em alta do YouTube em tempo real.
 /// Retorna as 3 músicas mais populares do momento para o carrossel da Home.
@@ -38,7 +40,9 @@ final List<SongModel> _fallbackTrendingSongs = [
 
 final genreTopSongsProvider =
     FutureProvider<Map<String, List<SongModel>>>((ref) async {
-  final result = {
+  final timer = Timer(const Duration(minutes: 15), ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+  final fallbackResult = {
     'FUNK': [
       SongModel(
           id: 'kI6ywewtYkc',
@@ -329,6 +333,16 @@ final genreTopSongsProvider =
     ],
   };
   // Cache todas as músicas
+  final entries = await Future.wait(
+    DeezerChartService.genreIds.keys.map((genre) async =>
+        MapEntry(genre, await DeezerChartService.getGenreTopSongs(genre))),
+  );
+  final liveResult = Map<String, List<SongModel>>.fromEntries(entries);
+  final result = <String, List<SongModel>>{};
+  for (final genre in fallbackResult.keys) {
+    final live = liveResult[genre] ?? const <SongModel>[];
+    result[genre] = live.length == 10 ? live : fallbackResult[genre]!;
+  }
   for (final songs in result.values) {
     cacheSongsLater(ref, songs);
   }

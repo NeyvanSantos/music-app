@@ -7,6 +7,54 @@ import 'package:music_app/core/services/supabase_service.dart';
 class UpdateService {
   UpdateService._();
 
+  static const _trustedUpdateHosts = {'dropbox.com', 'www.dropbox.com'};
+
+  static bool isValidSha256(String? value) {
+    return value != null && RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(value);
+  }
+
+  static Uri? parseTrustedUpdateUri(String value) {
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        !_trustedUpdateHosts.contains(uri.host.toLowerCase())) {
+      return null;
+    }
+    return uri;
+  }
+
+  static String? buildDownloadUrl(
+    String value, {
+    int? cacheBuster,
+  }) {
+    final uri = parseTrustedUpdateUri(value);
+    if (uri == null) return null;
+
+    return uri.replace(queryParameters: {
+      ...uri.queryParameters,
+      'dl': '1',
+      't': '${cacheBuster ?? DateTime.now().millisecondsSinceEpoch}',
+    }).toString();
+  }
+
+  static bool isSecureUpdateConfig(AppVersionConfig config) {
+    return parseTrustedUpdateUri(config.updateUrl) != null &&
+        isValidSha256(config.apkSha256);
+  }
+
+  static AppVersionConfig? selectVersionConfig(
+    List<Map<String, dynamic>> rows, {
+    String channel = 'stable',
+  }) {
+    AppVersionConfig? stable;
+    for (final row in rows) {
+      final config = AppVersionConfig.fromMap(row);
+      if (config.channel == channel) return config;
+      if (config.channel == 'stable') stable = config;
+    }
+    return stable;
+  }
+
   /// Stream para obter as configurações de versão em tempo real do Supabase.
   static Stream<AppVersionConfig?> watchVersionConfig() {
     debugPrint('SOMX_UPDATE: Iniciando Stream do Supabase...');

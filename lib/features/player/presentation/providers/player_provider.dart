@@ -6,6 +6,7 @@ import 'package:music_app/core/models/song_model.dart';
 import 'package:music_app/features/player/domain/models/player_state.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:music_app/main.dart'; // Para acessar o audioHandler global
+import 'package:music_app/core/services/youtube_service.dart';
 
 /// Provedor global para o estado do player de música.
 final playerProvider = NotifierProvider<PlayerNotifier, PlayerState>(() {
@@ -106,6 +107,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
     );
 
     // Inicia no serviço de áudio
+    final nextIndex = (index >= 0 ? index : 0) + 1;
+    unawaited(YouTubeService.preloadStreamUrls([
+      song,
+      if (nextIndex < queue.length) queue[nextIndex],
+    ], count: 2));
     audioHandler?.loadSong(song);
 
     // Inicia a sincronização de posição em tempo real

@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,7 +13,9 @@ class MiniPlayer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Escuta apenas se há uma música para decidir se o player aparece
-    final hasSong = ref.watch(playerProvider.select((s) => s.currentSong != null));
+    final hasSong = ref.watch(
+      playerProvider.select((s) => s.currentSong != null),
+    );
     if (!hasSong) return const SizedBox.shrink();
 
     return GestureDetector(
@@ -55,18 +58,113 @@ class MiniPlayer extends ConsumerWidget {
   }
 }
 
-class _MiniPlayerArtwork extends StatelessWidget {
+class _MiniPlayerArtwork extends ConsumerStatefulWidget {
   const _MiniPlayerArtwork();
+
+  @override
+  ConsumerState<_MiniPlayerArtwork> createState() => _MiniPlayerArtworkState();
+}
+
+class _MiniPlayerArtworkState extends ConsumerState<_MiniPlayerArtwork>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _rotation;
+
+  @override
+  void initState() {
+    super.initState();
+    _rotation = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 9),
+    );
+    if (ref.read(playerProvider).isPlaying) _rotation.repeat();
+  }
+
+  @override
+  void dispose() {
+    _rotation.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 40, height: 40,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppColors.surfaceContainerHigh,
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+    final song = ref.watch(playerProvider.select((state) => state.currentSong));
+    final isPlaying = ref.watch(
+      playerProvider.select((state) => state.isPlaying),
+    );
+
+    if (isPlaying && !_rotation.isAnimating) {
+      _rotation.repeat();
+    } else if (!isPlaying && _rotation.isAnimating) {
+      _rotation.stop();
+    }
+
+    return RotationTransition(
+      turns: _rotation,
+      child: Container(
+        width: 42,
+        height: 42,
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.black,
+          border: Border.all(color: AppColors.primary.withValues(alpha: 0.55)),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: 0.16),
+              blurRadius: 8,
+            ),
+          ],
+        ),
+        child: ClipOval(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              CachedNetworkImage(
+                imageUrl: song?.effectiveThumbnailUrl ?? '',
+                fit: BoxFit.cover,
+                memCacheWidth: 96,
+                memCacheHeight: 96,
+                placeholder: (_, __) => const ColoredBox(
+                  color: AppColors.surfaceContainerHigh,
+                  child: Icon(
+                    Icons.album_rounded,
+                    color: AppColors.primary,
+                    size: 22,
+                  ),
+                ),
+                errorWidget: (_, __, ___) => const ColoredBox(
+                  color: AppColors.surfaceContainerHigh,
+                  child: Icon(
+                    Icons.album_rounded,
+                    color: AppColors.primary,
+                    size: 22,
+                  ),
+                ),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.black.withValues(alpha: 0.12),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.16),
+                  ),
+                ),
+              ),
+              Center(
+                child: Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.surfaceContainer,
+                    border: Border.all(color: AppColors.primary, width: 2),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      child: const Icon(Icons.music_note_rounded, color: AppColors.primary, size: 18),
     );
   }
 }
@@ -83,13 +181,23 @@ class _MiniPlayerInfo extends ConsumerWidget {
       children: [
         Text(
           song.title,
-          style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white),
-          maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.inter(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         Text(
           song.artist,
-          style: GoogleFonts.inter(fontSize: 10, color: AppColors.onSurfaceVariant, letterSpacing: 1),
-          maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.inter(
+            fontSize: 10,
+            color: AppColors.onSurfaceVariant,
+            letterSpacing: 1,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ],
     );
@@ -106,24 +214,37 @@ class _MiniPlayerControls extends ConsumerWidget {
       children: [
         GestureDetector(
           onTap: () => ref.read(playerProvider.notifier).previous(),
-          child: const Icon(Icons.skip_previous_rounded, color: AppColors.onSurfaceVariant, size: 22),
+          child: const Icon(
+            Icons.skip_previous_rounded,
+            color: AppColors.onSurfaceVariant,
+            size: 22,
+          ),
         ),
         const SizedBox(width: 8),
         GestureDetector(
           onTap: () => ref.read(playerProvider.notifier).togglePlay(),
           child: Container(
-            width: 34, height: 34,
-            decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
+            width: 34,
+            height: 34,
+            decoration: const BoxDecoration(
+              color: AppColors.primary,
+              shape: BoxShape.circle,
+            ),
             child: Icon(
               isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              color: AppColors.onPrimary, size: 20,
+              color: AppColors.onPrimary,
+              size: 20,
             ),
           ),
         ),
         const SizedBox(width: 8),
         GestureDetector(
           onTap: () => ref.read(playerProvider.notifier).next(),
-          child: const Icon(Icons.skip_next_rounded, color: AppColors.onSurfaceVariant, size: 22),
+          child: const Icon(
+            Icons.skip_next_rounded,
+            color: AppColors.onSurfaceVariant,
+            size: 22,
+          ),
         ),
       ],
     );
@@ -136,13 +257,15 @@ class _MiniPlayerProgressBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final progress = ref.watch(playerProvider.select((s) => s.progress));
     final duration = ref.watch(playerProvider.select((s) => s.duration));
-    
-    final factor = duration.inSeconds > 0 
-        ? (progress.inSeconds / duration.inSeconds).clamp(0.0, 1.0) 
+
+    final factor = duration.inSeconds > 0
+        ? (progress.inSeconds / duration.inSeconds).clamp(0.0, 1.0)
         : 0.0;
 
     return Positioned(
-      bottom: 0, left: 32, right: 32,
+      bottom: 0,
+      left: 32,
+      right: 32,
       child: Container(
         height: 3,
         decoration: BoxDecoration(
@@ -157,7 +280,10 @@ class _MiniPlayerProgressBar extends ConsumerWidget {
               color: AppColors.primary,
               borderRadius: BorderRadius.circular(999),
               boxShadow: [
-                BoxShadow(color: AppColors.primary.withValues(alpha: 0.6), blurRadius: 8),
+                BoxShadow(
+                  color: AppColors.primary.withValues(alpha: 0.6),
+                  blurRadius: 8,
+                ),
               ],
             ),
           ),

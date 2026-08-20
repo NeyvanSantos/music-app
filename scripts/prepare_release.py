@@ -3,11 +3,25 @@ import hashlib
 import re
 import subprocess
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 PUBSPEC_PATH = Path('pubspec.yaml')
 ANDROID_LOCAL_PROPERTIES = Path('android/local.properties')
 APK_PATH = Path('build/app/outputs/flutter-apk/app-release.apk')
 RELEASE_OUTPUT_DIR = Path('build/release_metadata')
+
+
+def normalize_dropbox_url(value):
+    parsed = urlparse(value.strip())
+    if parsed.scheme != 'https' or parsed.hostname not in {
+        'dropbox.com',
+        'www.dropbox.com',
+    }:
+        raise ValueError('Informe um link HTTPS compartilhado do Dropbox.')
+
+    query = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    query['dl'] = '1'
+    return urlunparse(parsed._replace(query=urlencode(query)))
 
 
 def increment_version(version_str):
@@ -141,13 +155,22 @@ def parse_args():
     parser.add_argument('--dry-run', action='store_true', help='Mostra a próxima versão sem alterar arquivos.')
     parser.add_argument('--skip-build', action='store_true', help='Usa o APK já existente para gerar hash e SQL.')
     parser.add_argument('--channel', choices=['stable', 'preview'], default='stable', help='Canal do release OTA.')
+    parser.add_argument('--update-url', help='Link compartilhado HTTPS do APK no Dropbox.')
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
-    update_file_name = 'somax-preview.apk' if args.channel == 'preview' else 'somax.apk'
-    update_url = f'https://somax-app.surge.sh/{update_file_name}'
+
+    if not args.dry_run and not args.update_url:
+        print('[ERROR] Informe --update-url com o link do APK enviado manualmente ao Dropbox.')
+        return
+
+    try:
+        update_url = normalize_dropbox_url(args.update_url) if args.update_url else ''
+    except ValueError as error:
+        print(f'[ERROR] {error}')
+        return
 
     try:
         current_version = read_current_version()
