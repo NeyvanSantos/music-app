@@ -6,7 +6,9 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 // Mocks
 class MockVideo extends Mock implements Video {}
+
 class MockVideoId extends Mock implements VideoId {}
+
 class MockThumbnailSet extends Mock implements ThumbnailSet {}
 
 void main() {
@@ -24,7 +26,9 @@ void main() {
       expect(song.source, SongSource.local);
     });
 
-    test('effectiveThumbnailUrl deve retornar URL do YouTube se thumbnailUrl for nulo', () {
+    test(
+        'effectiveThumbnailUrl deve retornar URL do YouTube se thumbnailUrl for nulo',
+        () {
       final song = SongModel(
         id: 'dQw4w9WgXcQ',
         title: 'Never Gonna Give You Up',
@@ -45,6 +49,44 @@ void main() {
       );
 
       expect(song.effectiveThumbnailUrl, 'https://minhafoto.com/foto.jpg');
+    });
+
+    test('deve ler registros antigos e manter a fonte YouTube', () {
+      final song = SongModel.fromMap({
+        'id': 'legacy',
+        'title': 'Faixa antiga',
+        'artist': 'Artista',
+        'source': 'youtube',
+      });
+
+      expect(song.source, SongSource.youtube);
+      expect(song.thumbnailMirrors, isEmpty);
+      expect(song.providerTrackId, isNull);
+    });
+
+    test('deve serializar origem e metadados do provedor', () {
+      final song = SongModel(
+        id: 'jamendo:42',
+        title: 'Faixa',
+        artist: 'Artista',
+        source: SongSource.jamendo,
+        providerTrackId: '42',
+        externalUrl: 'https://www.jamendo.com/track/42',
+        licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+        thumbnailUrl: 'https://images.example/cover.jpg',
+        thumbnailMirrors: const ['https://mirror.example/cover.jpg'],
+      );
+
+      final restored = SongModel.fromMap(song.toMap());
+
+      expect(restored.source, SongSource.jamendo);
+      expect(restored.providerTrackId, '42');
+      expect(restored.externalUrl, song.externalUrl);
+      expect(restored.licenseUrl, song.licenseUrl);
+      expect(restored.effectiveThumbnailUrls, [
+        song.thumbnailUrl,
+        ...song.thumbnailMirrors,
+      ]);
     });
   });
 }

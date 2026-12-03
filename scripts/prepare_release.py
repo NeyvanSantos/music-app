@@ -2,6 +2,7 @@ import argparse
 import hashlib
 import re
 import subprocess
+from urllib.parse import urlparse
 from pathlib import Path
 
 PUBSPEC_PATH = Path('pubspec.yaml')
@@ -82,14 +83,19 @@ def calculate_sha256(file_path):
 
 
 def build_release_sql(version, apk_sha256, channel, update_url):
-    return f"""UPDATE app_version_config
-SET latest_version = '{version}',
-    update_url = '{update_url}',
-    apk_sha256 = '{apk_sha256}',
-    whats_new = '["Nova funcionalidade de Playlist", "Melhorias de performance", "Correções de estabilidade"]',
-    channel = '{channel}',
-    updated_at = NOW()
-WHERE channel = '{channel}';"""
+    def literal(value):
+        return "'" + value.replace("'", "''") + "'"
+    return f"""INSERT INTO app_version_config
+    (channel, latest_version, update_url, apk_sha256, whats_new, updated_at)
+VALUES ({literal(channel)}, {literal(version)}, {literal(update_url)},
+    {literal(apk_sha256)}, '["Melhorias de performance", "Correções de estabilidade"]', NOW())
+ON CONFLICT (channel) DO UPDATE SET
+    latest_version = EXCLUDED.latest_version,
+    update_url = EXCLUDED.update_url,
+    apk_sha256 = EXCLUDED.apk_sha256,
+    whats_new = EXCLUDED.whats_new,
+    updated_at = EXCLUDED.updated_at;"""
+
 
 
 def save_release_outputs(version, apk_sha256, sql, channel, update_url):
@@ -141,13 +147,19 @@ def parse_args():
     parser.add_argument('--dry-run', action='store_true', help='Mostra a próxima versão sem alterar arquivos.')
     parser.add_argument('--skip-build', action='store_true', help='Usa o APK já existente para gerar hash e SQL.')
     parser.add_argument('--channel', choices=['stable', 'preview'], default='stable', help='Canal do release OTA.')
+    parser.add_argument('--update-url', help='Link direto Dropbox validado pelo proprietário.')
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
-    update_file_name = 'somax-preview.apk' if args.channel == 'preview' else 'somax.apk'
-    update_url = f'https://somax-app.surge.sh/{update_file_name}'
+    update_url = args.update_url or ''
+    if not args.dry_run:
+        parsed = urlparse(update_url)
+        if (parsed.scheme != 'https' or parsed.hostname not in
+                {'www.dropbox.com', 'dropbox.com', 'dl.dropboxusercontent.com'}
+                or (parsed.hostname != 'dl.dropboxusercontent.com' and 'dl=1' not in parsed.query)):
+            raise ValueError('Informe --update-url com link direto HTTPS do Dropbox validado pelo proprietário.')
 
     try:
         current_version = read_current_version()

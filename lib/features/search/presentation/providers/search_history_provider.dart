@@ -16,14 +16,19 @@ class SearchHistoryNotifier extends Notifier<List<SearchHistoryEntry>> {
   @override
   List<SearchHistoryEntry> build() {
     _prefs = ref.watch(sharedPreferencesProvider);
-    
-    final jsonList = _prefs.getStringList(_key);
-    if (jsonList != null) {
-      return jsonList
-          .map((item) => SearchHistoryEntry.fromJson(item))
-          .toList();
+
+    final stored = _prefs.get(_key);
+    if (stored is! List<String>) return [];
+    final entries = <SearchHistoryEntry>[];
+    for (final item in stored) {
+      try {
+        final entry = SearchHistoryEntry.fromJson(item);
+        if (entry.query.trim().isNotEmpty) entries.add(entry);
+      } catch (_) {
+        // Preserve valid history when a single persisted entry is damaged.
+      }
     }
-    return [];
+    return entries.take(10).toList();
   }
 
   Future<void> addEntry(String query, {String type = 'Busca'}) async {

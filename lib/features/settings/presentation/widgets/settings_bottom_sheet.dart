@@ -1,7 +1,7 @@
 import 'dart:ui';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:music_app/core/providers/auth_provider.dart';
@@ -121,15 +121,27 @@ class SettingsBottomSheet extends ConsumerWidget {
                 subtitle: 'Libera espaço em disco',
                 icon: Icons.delete_outline_rounded,
                 onTap: () async {
+                  // Limpa o cache de imagens em memória e o cache em disco
+                  // usado pelo CachedNetworkImage.
+                  var cleared = true;
                   try {
-                    await CachedNetworkImage.evictFromCache('');
+                    PaintingBinding.instance.imageCache.clear();
+                    PaintingBinding.instance.imageCache.clearLiveImages();
+                    await DefaultCacheManager().emptyCache();
                   } catch (e) {
+                    cleared = false;
                     debugPrint('Erro ao limpar cache: $e');
                   }
 
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Cache limpo com sucesso')),
+                      SnackBar(
+                        content: Text(
+                          cleared
+                              ? 'Cache limpo com sucesso'
+                              : 'Não foi possível limpar todo o cache',
+                        ),
+                      ),
                     );
                   }
                 },

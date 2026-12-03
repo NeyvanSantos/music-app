@@ -1,75 +1,89 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mocktail/mocktail.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:music_app/features/library/presentation/providers/library_providers.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:music_app/core/models/song_model.dart';
-import 'package:music_app/core/providers/auth_provider.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:music_app/core/services/local_storage_service.dart';
+import 'package:music_app/features/library/presentation/providers/library_providers.dart';
 
-// Mocks
-class MockFirestore extends Mock implements FirebaseFirestore {}
-class MockCollectionReference extends Mock implements CollectionReference<Map<String, dynamic>> {}
-class MockDocumentReference extends Mock implements DocumentReference<Map<String, dynamic>> {}
-class MockDocumentSnapshot extends Mock implements DocumentSnapshot<Map<String, dynamic>> {}
-class MockUser extends Mock implements User {
-  @override
-  String get uid => 'test_user_uid';
-}
-
+/// As playlists são locais e anônimas desde a refatoração da biblioteca:
+/// criar playlist NÃO exige login. Estes testes cobrem esse contrato atual.
 void main() {
-  group('LibraryController Tests', () {
-    late ProviderContainer container;
-    late MockDocumentReference mockDocRef;
-    late MockDocumentSnapshot mockDocSnap;
-    late MockUser mockUser;
+  TestWidgetsFlutterBinding.ensureInitialized();
 
-    setUp(() {
-      mockDocRef = MockDocumentReference();
-      mockDocSnap = MockDocumentSnapshot();
-      mockUser = MockUser();
-      
-      container = ProviderContainer(
-        overrides: [
-          userProvider.overrideWith((ref) => mockUser),
-        ],
-      );
-    });
+  late ProviderContainer container;
 
-    final mockSong = SongModel(
-      id: 'song_123',
-      title: 'Test Song',
-      artist: 'Artist',
-      youtubeId: 'yt_123',
-      thumbnailUrl: '',
-    );
+  final song = SongModel(
+    id: 'song_123',
+    title: 'Test Song',
+    artist: 'Artist',
+    youtubeId: 'yt_123',
+    thumbnailUrl: '',
+    source: SongSource.youtube,
+  );
 
-    test('addSongToPlaylist deve adicionar ID se não estiver presente', () async {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await LocalStorageService.init();
+    container = ProviderContainer();
+  });
+
+  tearDown(() => container.dispose());
+
+  group('UserPlaylistsNotifier', () {
+    test('cria playlist local mesmo sem usuário logado', () async {
       final controller = container.read(libraryControllerProvider);
-      
-      // Infelizmente, a dependência estática FirestoreService.playlists
-      // torna o teste de unidade puro difícil sem refatorar o serviço.
-      // Em um cenário real, injetaríamos o Firestore no LibraryController.
-      // Para este teste, vamos documentar a necessidade de injeção de dependência.
-      
-      expect(controller, isNotNull);
-      // skip: Teste de integração real exigiria mockar o Firebase de forma global (firebase_auth_mocks).
+
+      final id = await controller.createPlaylist('Nova');
+
+      final playlists = container.read(userPlaylistsProvider);
+      expect(playlists, hasLength(1));
+      expect(playlists.single.id, id);
+      expect(playlists.single.name, 'Nova');
     });
 
-    test('Deve validar que usuário precisa estar logado para criar playlist', () async {
-      // Override para simular deslogado
-      final containerLoggedOut = ProviderContainer(
-        overrides: [
-          userProvider.overrideWith((ref) => null),
-        ],
-      );
-      
-      final controller = containerLoggedOut.read(libraryControllerProvider);
-      
+    test('não duplica a mesma música na playlist', () async {
+      final controller = container.read(libraryControllerProvider);
+      final id = await controller.createPlaylist('Favoritas');
+
+      await controller.addSongToPlaylist(id, song);
+      await controller.addSongToPlaylist(id, song);
+
+      final playlist = container.read(userPlaylistsProvider).single;
+      expect(playlist.songIds, <String>['song_123']);
+    });
+
+    test('persiste a música adicionada para reidratar após reiniciar', () async {
+      final controller = container.read(libraryControllerProvider);
+      final id = await controller.createPlaylist('Favoritas');
+
+      await controller.addSongToPlaylist(id, song);
+
+      final known = LocalStorageService.getKnownSongs();
+      expect(known.map((item) => item.id), contains('song_123'));
+    });
+
+    test('remove playlist', () async {
+      final controller = container.read(libraryControllerProvider);
+      final id = await controller.createPlaylist('Temp');
+
+      await controller.deletePlaylist(id);
+
+      expect(container.read(userPlaylistsProvider), isEmpty);
+    });
+  });
+
+  group('FavoriteSongsNotifier', () {
+    test('alterna o favorito da música', () async {
+      final controller = container.read(libraryControllerProvider);
+
+      await controller.toggleFavorite(song);
       expect(
-        () => controller.createPlaylist('Nova'),
-        throwsA(isA<Exception>().having((e) => e.toString(), 'mensagem', contains('logado'))),
+        container.read(favoriteSongsProvider).map((item) => item.id),
+        <String>['song_123'],
       );
+
+      await controller.toggleFavorite(song);
+      expect(container.read(favoriteSongsProvider), isEmpty);
     });
   });
 }

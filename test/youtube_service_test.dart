@@ -30,9 +30,6 @@ class FakeVideoSearchList extends Fake implements VideoSearchList {
   Video operator [](int index) => _videos[index];
 
   @override
-  String? get nextPageToken => null;
-
-  @override
   Future<VideoSearchList?> nextPage() => Future.value(null);
 }
 

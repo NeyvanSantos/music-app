@@ -2,6 +2,8 @@
 /// Simula TODOS os cenários reais de comparação de versão.
 library;
 
+import 'package:flutter/foundation.dart';
+
 // Cópia exata da lógica de hasUpdate para teste isolado (sem dependência Flutter)
 bool hasUpdate(String remoteStr, String localStr) {
   try {
@@ -53,26 +55,26 @@ void main() {
 
   void test(String name, bool actual, bool expected) {
     if (actual == expected) {
-      print('  ✅ PASS: $name → $actual');
+      debugPrint('  ✅ PASS: $name → $actual');
       pass++;
     } else {
-      print('  ❌ FAIL: $name → got $actual, expected $expected');
+      debugPrint('  ❌ FAIL: $name → got $actual, expected $expected');
       fail++;
     }
   }
 
-  print('');
-  print('====================================================');
-  print('  TESTE UNITÁRIO: UpdateService.hasUpdate()');
-  print('====================================================');
-  print('');
+  debugPrint('');
+  debugPrint('====================================================');
+  debugPrint('  TESTE UNITÁRIO: UpdateService.hasUpdate()');
+  debugPrint('====================================================');
+  debugPrint('');
 
   // ─────────────────────────────────────────────
   // CENÁRIO 1: Firebase com "2.3.2" (sem build number)
   //            App instalado com versão antiga "2.3.1+1"
   // Esperado: TRUE (precisa atualizar)
   // ─────────────────────────────────────────────
-  print('▸ Cenário 1: App antigo, Firebase com versão nova (sem +)');
+  debugPrint('▸ Cenário 1: App antigo, Firebase com versão nova (sem +)');
   test(
     'Remote="2.3.2" vs Local="2.3.1+1"',
     hasUpdate('2.3.2', '2.3.1+1'),
@@ -85,9 +87,9 @@ void main() {
   // Esperado: FALSE (já está atualizado, NÃO mostrar overlay!)
   // *** ESTE É O CENÁRIO DO LOOP ***
   // ─────────────────────────────────────────────
-  print('');
-  print('▸ Cenário 2: ★★★ CENÁRIO DO LOOP ★★★');
-  print('  Firebase: "2.3.2" | App instalado: "2.3.2+4"');
+  debugPrint('');
+  debugPrint('▸ Cenário 2: ★★★ CENÁRIO DO LOOP ★★★');
+  debugPrint('  Firebase: "2.3.2" | App instalado: "2.3.2+4"');
   test(
     'Remote="2.3.2" vs Local="2.3.2+4"',
     hasUpdate('2.3.2', '2.3.2+4'),
@@ -99,8 +101,8 @@ void main() {
   //            App com "2.3.2+1" (build antigo, mesma versão)
   // Esperado: FALSE
   // ─────────────────────────────────────────────
-  print('');
-  print('▸ Cenário 3: Mesma versão base, build antigo');
+  debugPrint('');
+  debugPrint('▸ Cenário 3: Mesma versão base, build antigo');
   test(
     'Remote="2.3.2" vs Local="2.3.2+1"',
     hasUpdate('2.3.2', '2.3.2+1'),
@@ -110,8 +112,8 @@ void main() {
   // ─────────────────────────────────────────────
   // CENÁRIO 4: Firebase COM build number
   // ─────────────────────────────────────────────
-  print('');
-  print('▸ Cenário 4: Firebase com build number');
+  debugPrint('');
+  debugPrint('▸ Cenário 4: Firebase com build number');
   test(
     'Remote="2.3.2+5" vs Local="2.3.2+4"',
     hasUpdate('2.3.2+5', '2.3.2+4'),
@@ -126,8 +128,8 @@ void main() {
   // ─────────────────────────────────────────────
   // CENÁRIO 5: Versão futura no Firebase
   // ─────────────────────────────────────────────
-  print('');
-  print('▸ Cenário 5: Versão futura');
+  debugPrint('');
+  debugPrint('▸ Cenário 5: Versão futura');
   test(
     'Remote="3.0.0" vs Local="2.3.2+4"',
     hasUpdate('3.0.0', '2.3.2+4'),
@@ -137,8 +139,8 @@ void main() {
   // ─────────────────────────────────────────────
   // CENÁRIO 6: getCurrentVersion() retorna o formato correto
   // ─────────────────────────────────────────────
-  print('');
-  print('▸ Cenário 6: Validação do formato de getCurrentVersion()');
+  debugPrint('');
+  debugPrint('▸ Cenário 6: Validação do formato de getCurrentVersion()');
   final simulated = simulateGetCurrentVersion('2.3.2+4');
   test(
     'getCurrentVersion("2.3.2+4") retorna "$simulated"',
@@ -149,8 +151,8 @@ void main() {
   // ─────────────────────────────────────────────
   // CENÁRIO 7: Versão local MAIOR que o Firebase (downgrade)
   // ─────────────────────────────────────────────
-  print('');
-  print('▸ Cenário 7: Local maior que remote (sem loop)');
+  debugPrint('');
+  debugPrint('▸ Cenário 7: Local maior que remote (sem loop)');
   test(
     'Remote="2.3.1" vs Local="2.3.2+4"',
     hasUpdate('2.3.1', '2.3.2+4'),
@@ -160,8 +162,8 @@ void main() {
   // ─────────────────────────────────────────────
   // CENÁRIO 8: Versão LIMPA do local (pré-build) com + no build
   // ─────────────────────────────────────────────
-  print('');
-  print(
+  debugPrint('');
+  debugPrint(
       '▸ Cenário 8: Clean function remove caracteres não numéricos corretamente');
   test(
     'Remote="v2.3.2" vs Local="2.3.2+4" (com prefixo v)',
@@ -170,24 +172,24 @@ void main() {
   );
 
   // ─────────────────────────────────────────────
-  print('');
-  print('====================================================');
-  print('  RESULTADOS: $pass passed, $fail failed');
-  print('====================================================');
-  print('');
+  debugPrint('');
+  debugPrint('====================================================');
+  debugPrint('  RESULTADOS: $pass passed, $fail failed');
+  debugPrint('====================================================');
+  debugPrint('');
 
   if (fail > 0) {
-    print(
+    debugPrint(
         '⚠️  BUGS ENCONTRADOS! O loop é causado por cenários que falharam acima.');
   } else {
-    print('✅ A lógica de comparação está CORRETA.');
-    print('');
-    print('Se o loop persiste, o problema NÃO é na comparação de versão.');
-    print('Possíveis causas:');
-    print(
+    debugPrint('✅ A lógica de comparação está CORRETA.');
+    debugPrint('');
+    debugPrint('Se o loop persiste, o problema NÃO é na comparação de versão.');
+    debugPrint('Possíveis causas:');
+    debugPrint(
         '  1. O APK baixado NÃO está sendo instalado com sucesso pelo Android');
-    print(
+    debugPrint(
         '  2. O Android está rejeitando silenciosamente (versionCode muito baixo)');
-    print('  3. O app está reiniciando antes de completar a instalação');
+    debugPrint('  3. O app está reiniciando antes de completar a instalação');
   }
 }

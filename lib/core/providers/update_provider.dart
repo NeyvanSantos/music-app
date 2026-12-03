@@ -14,12 +14,30 @@ final localVersionProvider = FutureProvider<String>((ref) async {
   return await UpdateService.getCurrentVersion();
 });
 
+/// Permite ao usuário escapar de um bloqueio de atualização que não consegue
+/// instalar (bypass de sessão, acionado por long-press na tela de update).
+final updateBypassProvider =
+    NotifierProvider<UpdateBypassNotifier, bool>(UpdateBypassNotifier.new);
+
+class UpdateBypassNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void bypass() => state = true;
+}
+
 /// Provider que combina remote e local para saber se devemos exibir o prompt.
 final updateRequiredProvider = Provider<AppVersionConfig?>((ref) {
   final remote = ref.watch(remoteVersionConfigProvider).value;
   final local = ref.watch(localVersionProvider).value;
+  final isBypassed = ref.watch(updateBypassProvider);
 
-  if (remote == null || local == null) {
+  if (remote == null || local == null || isBypassed) {
+    return null;
+  }
+
+  // Um update só pode bloquear o app se o APK puder ser verificado.
+  if (!UpdateService.isSecureUpdateConfig(remote)) {
     return null;
   }
 

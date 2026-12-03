@@ -58,21 +58,33 @@ class _AppBootstrapperState extends State<AppBootstrapper> {
 
   Future<void> _initServices() async {
     try {
-      // 0. Version Guard (Deep Clean se necessário)
-      // Fazemos isso antes do Firebase para garantir que o cache seja limpo.
+      // 1. Firebase primeiro: o VersionGuard e o Auth dependem dele.
+      try {
+        await FirebaseService.initialize();
+      } catch (e) {
+        debugPrint('⚠️ Firebase init failed: $e');
+      }
+
+      // 2. Version Guard (Deep Clean se necessário).
+      // Roda depois do Firebase para conseguir limpar o cache do Firestore.
       try {
         await VersionGuardService.performDeepCleanIfNeeded();
       } catch (e) {
         debugPrint('⚠️ VersionGuard failed: $e');
       }
 
-      // 1. Firebase, Supabase & Local Storage
+      // 3. Supabase (isolado: falha aqui não derruba o restante)
       try {
         await SupabaseService.initialize();
-        await FirebaseService.initialize();
+      } catch (e) {
+        debugPrint('⚠️ Supabase init failed: $e');
+      }
+
+      // 4. Armazenamento local (não depende de rede nem do Firebase)
+      try {
         await LocalStorageService.init();
       } catch (e) {
-        debugPrint('⚠️ Core services init failed: $e');
+        debugPrint('⚠️ LocalStorage init failed: $e');
       }
 
       // AudioHandler

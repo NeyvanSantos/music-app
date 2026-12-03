@@ -73,7 +73,9 @@ class QueueBottomSheet extends ConsumerWidget {
                         final isPlaying = index == currentIndex;
 
                         return ListTile(
-                          key: ValueKey('queue_${song.id}_$index'),
+                          // ObjectKey: estável ao reordenar e único mesmo com
+                          // músicas repetidas na fila.
+                          key: ObjectKey(song),
                           contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           leading: ClipRRect(
                             borderRadius: BorderRadius.circular(8),

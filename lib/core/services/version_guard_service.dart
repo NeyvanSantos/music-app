@@ -40,6 +40,7 @@ class VersionGuardService {
           debugPrint('SOMX_GUARD: ✅ Cache do Firestore limpo.');
         } catch (e) {
           debugPrint('SOMX_GUARD: ⚠️ Erro ao limpar Firestore: $e');
+          return false;
         }
 
         // 2. Limpeza de estados de busca ou temporários se necessário

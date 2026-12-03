@@ -10,6 +10,8 @@ param (
 
 $ErrorActionPreference = "Stop"
 
+throw "Este script foi desativado: releases do Somax nao podem usar Surge. Gere o APK e aguarde o link do Dropbox antes de atualizar o Supabase."
+
 function Get-FlutterCommand {
     $localPropertiesPath = "android/local.properties"
     if (Test-Path $localPropertiesPath) {

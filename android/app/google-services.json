@@ -60,6 +60,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "457284911122-q7qk82fcnqs7bs7caf3vjsc74l3tmtae.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.somax.music",
+            "certificate_hash": "50bfdbac514de46ce0fbd65e183b69ac79cc9676"
+          }
+        },
+        {
           "client_id": "457284911122-9a09ct7egt23i12c4vuup2sf01d72oj0.apps.googleusercontent.com",
           "client_type": 3
         }

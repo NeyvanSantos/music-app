@@ -43,3 +43,8 @@ app.*.map.json
 *.apk
 public/*.apk
 deploy_apk/*.apk
+
+# Private Android signing material
+android/key.properties
+*.jks
+*.keystore

@@ -1,0 +1,4 @@
+storeFile=C:/private/somax-release.jks
+storePassword=REPLACE_LOCALLY
+keyAlias=somax
+keyPassword=REPLACE_LOCALLY

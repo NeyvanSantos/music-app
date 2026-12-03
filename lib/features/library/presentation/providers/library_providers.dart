@@ -31,8 +31,10 @@ class UserPlaylistsNotifier extends Notifier<List<PlaylistModel>> {
   Future<void> addSongToPlaylist(String playlistId, SongModel song) async {
     final index = state.indexWhere((p) => p.id == playlistId);
     if (index != -1) {
-      // Cache a música para recuperação posterior
+      // Cache a música para recuperação posterior e persiste o objeto para
+      // que a playlist não fique vazia após reiniciar o app.
       cacheSongLater(ref, song);
+      await LocalStorageService.saveKnownSong(song);
 
       final playlist = state[index];
       final currentIds = [...playlist.songIds];

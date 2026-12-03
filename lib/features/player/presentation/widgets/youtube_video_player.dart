@@ -39,8 +39,10 @@ class _YouTubeVideoPlayerState extends ConsumerState<YouTubeVideoPlayer> {
   }
 
   void _setupChewie() {
+    final handler = audioHandler;
+    final controller = handler?.controller;
     // Se o handler ou controlador ainda não está pronto, esperamos
-    if (audioHandler?.controller == null || audioHandler?.isInitialized != true) {
+    if (controller == null || handler?.isInitialized != true) {
       _chewieController?.dispose();
       _chewieController = null;
       return;
@@ -48,10 +50,10 @@ class _YouTubeVideoPlayerState extends ConsumerState<YouTubeVideoPlayer> {
 
     _chewieController?.dispose();
     _chewieController = ChewieController(
-      videoPlayerController: audioHandler!.controller!,
+      videoPlayerController: controller,
       autoPlay: widget.autoPlay,
       looping: false,
-      aspectRatio: audioHandler!.controller!.value.aspectRatio,
+      aspectRatio: controller.value.aspectRatio,
       allowFullScreen: false,
       allowMuting: false,
       showControls: false,
@@ -92,7 +94,8 @@ class _YouTubeVideoPlayerState extends ConsumerState<YouTubeVideoPlayer> {
               ),
             ),
           ),
-          const Center(child: CircularProgressIndicator(color: AppColors.primary)),
+          const Center(
+              child: CircularProgressIndicator(color: AppColors.primary)),
         ],
       ),
     );
@@ -131,7 +134,7 @@ class _YouTubeVideoPlayerState extends ConsumerState<YouTubeVideoPlayer> {
               ),
             ),
           ),
-          
+
           // Dark overlay for consistency
           Container(
             decoration: BoxDecoration(
@@ -153,17 +156,22 @@ class _YouTubeVideoPlayerState extends ConsumerState<YouTubeVideoPlayer> {
               stream: audioHandler!.mediaItem,
               builder: (context, snapshot) {
                 final currentMedia = snapshot.data;
-                
+
                 // Se a música atual no handler não é a deste widget, não mostramos vídeo
-                if (currentMedia?.id != widget.song.id || audioHandler?.isInitialized != true) {
+                if (currentMedia?.id != widget.song.id ||
+                    audioHandler?.isInitialized != true) {
                   return const SizedBox.shrink();
                 }
 
-                if (_chewieController == null) {
-                   WidgetsBinding.instance.addPostFrameCallback((_) {
-                     if (mounted) setState(() => _setupChewie());
-                   });
-                   return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+                if (_chewieController == null ||
+                    _chewieController!.videoPlayerController !=
+                        audioHandler?.controller) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) setState(() => _setupChewie());
+                  });
+                  return const Center(
+                      child:
+                          CircularProgressIndicator(color: AppColors.primary));
                 }
 
                 return Center(

@@ -7,13 +7,14 @@ import 'package:music_app/core/theme/app_colors.dart';
 import 'package:music_app/features/player/presentation/providers/player_provider.dart';
 import 'package:music_app/features/player/domain/models/player_state.dart';
 import 'package:music_app/features/player/presentation/widgets/youtube_video_player.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:music_app/core/models/song_model.dart';
+import 'package:music_app/core/widgets/song_artwork.dart';
 import 'package:music_app/features/library/presentation/providers/library_providers.dart';
 import 'package:music_app/features/player/presentation/providers/player_background_provider.dart';
 import 'package:music_app/features/settings/presentation/providers/settings_provider.dart';
 import 'package:music_app/features/player/presentation/widgets/player_menu_bottom_sheet.dart';
 import 'package:music_app/features/player/presentation/widgets/queue_bottom_sheet.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 final downloadedSongsProvider =
     NotifierProvider<DownloadedSongsNotifier, List<SongModel>>(
@@ -75,8 +76,6 @@ class PlayerPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final size = MediaQuery.of(context).size;
-
     final playerState = ref.watch(playerProvider);
     final currentSong = playerState.currentSong ?? song;
     final isPlaying = playerState.isPlaying;
@@ -120,23 +119,22 @@ class PlayerPage extends ConsumerWidget {
       backgroundColor: AppColors.background,
       body: Stack(
         children: [
-          // ─── Background Glow (Dynamic) ──────
-          Positioned(
-            top: size.height * 0.2,
-            left: size.width * 0.05,
-            right: size.width * 0.05,
+          // ─── Background Gradient Imersivo (Dynamic Spotify Style) ──────
+          Positioned.fill(
             child: AnimatedContainer(
-              duration: const Duration(seconds: 1),
-              height: size.width * 1.2,
+              duration: const Duration(milliseconds: 600),
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: dynamicColor.withValues(alpha: 0.15),
-                    blurRadius: 180,
-                    spreadRadius: 30,
-                  ),
-                ],
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    dynamicColor.withValues(alpha: 0.55),
+                    dynamicColor.withValues(alpha: 0.18),
+                    AppColors.background.withValues(alpha: 0.92),
+                    AppColors.background,
+                  ],
+                  stops: const [0.0, 0.38, 0.70, 1.0],
+                ),
               ),
             ),
           ),
@@ -224,59 +222,56 @@ class PlayerPage extends ConsumerWidget {
 
                         const SizedBox(height: 24),
 
-                        // ─── Media Container (Adaptativo) ───────────
+                        // ─── Media Container (Adaptativo: Quadrado 1:1 estilo Spotify em áudio, 16:9 em vídeo) ───
                         Flexible(
-                          flex: 10,
+                          flex: 12,
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            padding: const EdgeInsets.symmetric(horizontal: 28),
                             child: Center(
-                              child: AspectRatio(
-                                aspectRatio: 16 / 9,
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(24),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color:
-                                            Colors.black.withValues(alpha: 0.4),
-                                        blurRadius: 40,
-                                        offset: const Offset(0, 15),
-                                      ),
-                                    ],
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(24),
-                                    child: isYouTube &&
-                                            currentSong.youtubeId != null &&
-                                            ref
-                                                .watch(settingsProvider)
-                                                .preferVideo
-                                        ? YouTubeVideoPlayer(
-                                            song: currentSong,
-                                            autoPlay: true,
-                                          )
-                                        : (currentSong.thumbnailUrl != null
-                                            ? CachedNetworkImage(
-                                                imageUrl:
-                                                    currentSong.thumbnailUrl!,
-                                                fit: BoxFit.cover,
-                                                placeholder: (context, url) =>
-                                                    const Center(
-                                                  child:
-                                                      CircularProgressIndicator(),
-                                                ),
-                                                errorWidget:
-                                                    (context, url, error) =>
-                                                        const Icon(Icons.error),
-                                              )
-                                            : const Center(
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxHeight: constraints.maxHeight * 0.32,
+                                ),
+                                child: AspectRatio(
+                                  aspectRatio: 16 / 9,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(14),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.5),
+                                          blurRadius: 32,
+                                          offset: const Offset(0, 12),
+                                        ),
+                                      ],
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(14),
+                                      child: isYouTube &&
+                                              currentSong.youtubeId != null &&
+                                              ref
+                                                  .watch(settingsProvider)
+                                                  .preferVideo
+                                          ? YouTubeVideoPlayer(
+                                              song: currentSong,
+                                              autoPlay: true,
+                                            )
+                                          : SongArtwork(
+                                              song: currentSong,
+                                              memCacheWidth: 1200,
+                                              placeholderColor:
+                                                  const Color(0xFF282828),
+                                              fallback: const Center(
                                                 child: Icon(
                                                   Icons.album_rounded,
                                                   size: 80,
                                                   color: AppColors
                                                       .onSurfaceVariant,
                                                 ),
-                                              )),
+                                              ),
+                                            ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -308,7 +303,11 @@ class PlayerPage extends ConsumerWidget {
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      artist,
+                                      currentSong.source == SongSource.audius ||
+                                              currentSong.source ==
+                                                  SongSource.jamendo
+                                          ? '$artist · ${currentSong.source.displayName}'
+                                          : artist,
                                       style: GoogleFonts.inter(
                                         fontSize: 16,
                                         fontWeight: FontWeight.w500,
@@ -318,6 +317,43 @@ class PlayerPage extends ConsumerWidget {
                                   ],
                                 ),
                               ),
+                              if (currentSong.externalUrl != null)
+                                IconButton(
+                                  tooltip:
+                                      'Abrir faixa no ${currentSong.source.displayName}',
+                                  onPressed: () async {
+                                    final uri =
+                                        Uri.tryParse(currentSong.externalUrl!);
+                                    if (uri == null ||
+                                        uri.scheme != 'https' ||
+                                        uri.host.isEmpty) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'O link desta faixa não é válido.',
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    final opened = await launchUrl(
+                                      uri,
+                                      mode: LaunchMode.externalApplication,
+                                    );
+                                    if (!opened && context.mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Não foi possível abrir o link da faixa.',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  icon: const Icon(Icons.open_in_new_rounded),
+                                ),
                               Consumer(
                                 builder: (context, ref, child) {
                                   final favorites =

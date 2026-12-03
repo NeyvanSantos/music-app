@@ -1,11 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:music_app/core/models/song_model.dart';
+import 'package:music_app/core/services/local_storage_service.dart';
 
-// Cache simples de músicas para recuperar por ID
+// Cache simples de músicas para recuperar por ID.
+// É reidratado com o catálogo local para que as playlists continuem
+// mostrando suas músicas depois que o app é reaberto.
 class SongsCacheNotifier extends Notifier<Map<String, SongModel>> {
   @override
   Map<String, SongModel> build() {
-    return {};
+    return {
+      for (final song in LocalStorageService.getKnownSongs()) song.id: song,
+    };
   }
 
   void addSong(SongModel song) {

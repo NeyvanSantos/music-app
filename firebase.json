@@ -30,8 +30,8 @@
   },
   "auth": {
     "providers": {
-      "anonymous": true,
-      "emailPassword": true,
+      "anonymous": false,
+      "emailPassword": false,
       "googleSignIn": {
         "oAuthBrandDisplayName": "Music App",
         "supportEmail": "neyva@example.com"

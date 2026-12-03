@@ -6,6 +6,7 @@ import 'package:music_app/core/models/song_model.dart';
 import 'package:music_app/features/player/domain/models/player_state.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:music_app/main.dart'; // Para acessar o audioHandler global
+import 'package:music_app/features/home/presentation/providers/home_feed_provider.dart';
 
 /// Provedor global para o estado do player de música.
 final playerProvider = NotifierProvider<PlayerNotifier, PlayerState>(() {
@@ -14,7 +15,13 @@ final playerProvider = NotifierProvider<PlayerNotifier, PlayerState>(() {
 
 class PlayerNotifier extends Notifier<PlayerState> {
   Timer? _positionTimer;
+  StreamSubscription<PlaybackState>? _playbackSubscription;
+  StreamSubscription<MediaItem?>? _mediaItemSubscription;
   bool _isSeeking = false;
+  Timer? _errorSkipTimer;
+  AudioProcessingState? _lastProcessingState;
+  SongModel? _plannedNextSong;
+  int _selectionGeneration = 0;
 
   @override
   PlayerState build() {
@@ -27,10 +34,18 @@ class PlayerNotifier extends Notifier<PlayerState> {
       handler.onSkipPrevious = () => previous();
 
       // Escuta mudanças de estado (play/pause/error)
-      handler.playbackState.listen((playbackState) {
+      _playbackSubscription = handler.playbackState.listen((playbackState) {
         if (state.isPlaying != playbackState.playing) {
           state = state.copyWith(isPlaying: playbackState.playing);
         }
+
+        final previousProcessingState = _lastProcessingState;
+        _lastProcessingState = playbackState.processingState;
+        if (playbackState.processingState != AudioProcessingState.error) {
+          _errorSkipTimer?.cancel();
+          _errorSkipTimer = null;
+        }
+        if (previousProcessingState == playbackState.processingState) return;
 
         // Fila Inteligente: Avanço automático ao completar
         if (playbackState.processingState == AudioProcessingState.completed) {
@@ -39,10 +54,13 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
         // Auto-Skip em caso de erro (Estabilização v11)
         if (playbackState.processingState == AudioProcessingState.error) {
-          debugPrint('SOMX_PLAYER: 🚨 Erro detectado no stream. Tentando pular em 2s...');
-          Future.delayed(const Duration(seconds: 2), () {
+          debugPrint(
+              'SOMX_PLAYER: 🚨 Erro detectado no stream. Tentando pular em 2s...');
+          _errorSkipTimer?.cancel();
+          _errorSkipTimer = Timer(const Duration(seconds: 2), () {
             // Verifica se ainda está em estado de erro para evitar skips duplicados
-            if (audioHandler?.playbackState.value.processingState == AudioProcessingState.error) {
+            if (audioHandler?.playbackState.value.processingState ==
+                AudioProcessingState.error) {
               next();
             }
           });
@@ -50,7 +68,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       });
 
       // Escuta mudanças de mediaItem para pegar a duração
-      handler.mediaItem.listen((mediaItem) {
+      _mediaItemSubscription = handler.mediaItem.listen((mediaItem) {
         if (mediaItem != null && mediaItem.duration != null) {
           if (state.duration != mediaItem.duration) {
             state = state.copyWith(duration: mediaItem.duration);
@@ -59,9 +77,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
       });
     }
 
-    // Limpa o timer quando o provider for descartado
+    // Libera timer e subscrições quando o provider for descartado
     ref.onDispose(() {
+      _errorSkipTimer?.cancel();
       _positionTimer?.cancel();
+      _playbackSubscription?.cancel();
+      _mediaItemSubscription?.cancel();
+      final handler = audioHandler;
+      if (handler != null) unawaited(handler.clearPreloadedSong());
     });
 
     return const PlayerState();
@@ -71,7 +94,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
   void _startPositionSync() {
     _positionTimer?.cancel();
     _positionTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
-      if (_isSeeking) return;
+      // Pausado: nada muda na posição, então evitamos acordar o aparelho.
+      if (_isSeeking || !state.isPlaying) return;
 
       final controller = audioHandler?.controller;
       if (controller == null || !controller.value.isInitialized) return;
@@ -85,7 +109,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
       }
 
       // Atualiza posição se mudou (evita rebuild desnecessário)
-      if ((position.inMilliseconds - state.progress.inMilliseconds).abs() > 400) {
+      if ((position.inMilliseconds - state.progress.inMilliseconds).abs() >
+          400) {
         state = state.copyWith(progress: position);
       }
     });
@@ -93,6 +118,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   /// Define a música atual e inicia o player.
   void setSong(SongModel song, {List<SongModel>? newQueue}) {
+    _errorSkipTimer?.cancel();
     final queue = newQueue ?? [song];
     final index = queue.indexOf(song);
 
@@ -105,8 +131,17 @@ class PlayerNotifier extends Notifier<PlayerState> {
       duration: Duration.zero,
     );
 
+    _plannedNextSong = _selectNextSong(
+      state.queue,
+      state.currentIndex,
+      shuffleEnabled: state.isShuffleEnabled,
+      repeatMode: state.repeatMode,
+    );
+
     // Inicia no serviço de áudio
-    audioHandler?.loadSong(song);
+    final selectionGeneration = ++_selectionGeneration;
+    unawaited(_loadSongAndPreloadNext(song, selectionGeneration));
+    unawaited(ref.read(listeningHistoryProvider.notifier).record(song));
 
     // Inicia a sincronização de posição em tempo real
     _startPositionSync();
@@ -140,13 +175,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
     // Se o shuffle estiver ativo, escolhemos uma música aleatória da fila
     if (state.isShuffleEnabled && state.queue.length > 1) {
-      int nextRandomIndex;
-      do {
-        nextRandomIndex = Random().nextInt(state.queue.length);
-      } while (nextRandomIndex == state.currentIndex);
-      
-      final nextSong = state.queue[nextRandomIndex];
-      setSong(nextSong, newQueue: state.queue);
+      final nextSong = _plannedNextSong ??
+          _selectNextSong(
+            state.queue,
+            state.currentIndex,
+            shuffleEnabled: true,
+            repeatMode: state.repeatMode,
+          );
+      if (nextSong != null) setSong(nextSong, newQueue: state.queue);
       return;
     }
 
@@ -182,6 +218,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   void toggleShuffle() {
     final newState = !state.isShuffleEnabled;
     state = state.copyWith(isShuffleEnabled: newState);
+    _refreshNextPreload();
     audioHandler?.setShuffleMode(
       newState ? AudioServiceShuffleMode.all : AudioServiceShuffleMode.none,
     );
@@ -209,6 +246,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
 
     state = state.copyWith(repeatMode: nextMode);
+    _refreshNextPreload();
     audioHandler?.setRepeatMode(serviceMode);
   }
 
@@ -238,51 +276,122 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// Reordena as músicas na fila de reprodução.
   void reorderQueue(int oldIndex, int newIndex) {
     final currentQueue = [...state.queue];
-    
+
     // Ajuste necessário para o comportamento do ReorderableListView do Flutter
     if (oldIndex < newIndex) {
       newIndex -= 1;
     }
-    
+
     final song = currentQueue.removeAt(oldIndex);
     currentQueue.insert(newIndex, song);
-    
+
     // Encontra o novo índice da música atual dentro da nova fila
     int newCurrentIndex = state.currentIndex;
     if (state.currentSong != null) {
       newCurrentIndex = currentQueue.indexOf(state.currentSong!);
     }
-    
+
     state = state.copyWith(
       queue: currentQueue,
       currentIndex: newCurrentIndex,
     );
+    _refreshNextPreload();
   }
 
   /// Adiciona uma música para tocar logo após a atual.
   void playNext(SongModel song) {
     final currentQueue = [...state.queue];
     final nextIndex = state.currentIndex + 1;
-    
+
     // Remove se já existir na fila para evitar duplicatas próximas
     currentQueue.removeWhere((s) => s.id == song.id);
-    
+
     // Insere na próxima posição
     final targetIndex = nextIndex.clamp(0, currentQueue.length);
     currentQueue.insert(targetIndex, song);
-    
+
     state = state.copyWith(queue: currentQueue);
+    _refreshNextPreload();
+  }
+
+  /// Toca [song] agora sem descartar a fila atual.
+  void playNow(SongModel song) {
+    final queue = <SongModel>[
+      ...state.queue.where((item) => item.id != song.id),
+      song,
+    ];
+    setSong(song, newQueue: queue);
   }
 
   /// Adiciona uma música ao final da fila de reprodução.
   void addToQueue(SongModel song) {
     final currentQueue = [...state.queue];
-    
+
     // Evita adicionar a mesma música se já estiver na fila (opcional, dependendo da UX desejada)
     if (!currentQueue.any((s) => s.id == song.id)) {
       currentQueue.add(song);
       state = state.copyWith(queue: currentQueue);
+      _refreshNextPreload();
+    }
+  }
+
+  SongModel? _selectNextSong(
+    List<SongModel> queue,
+    int currentIndex, {
+    required bool shuffleEnabled,
+    required PlayerRepeatMode repeatMode,
+  }) {
+    if (queue.isEmpty || currentIndex < 0 || currentIndex >= queue.length) {
+      return null;
+    }
+    if (repeatMode == PlayerRepeatMode.one) return null;
+
+    if (shuffleEnabled && queue.length > 1) {
+      int nextRandomIndex;
+      do {
+        nextRandomIndex = Random().nextInt(queue.length);
+      } while (nextRandomIndex == currentIndex);
+      return queue[nextRandomIndex];
+    }
+
+    final nextIndex = currentIndex + 1;
+    if (nextIndex < queue.length) return queue[nextIndex];
+    if (repeatMode == PlayerRepeatMode.all) return queue.first;
+    return null;
+  }
+
+  Future<void> _loadSongAndPreloadNext(
+    SongModel song,
+    int selectionGeneration,
+  ) async {
+    final handler = audioHandler;
+    if (handler == null) return;
+
+    await handler.loadSong(song);
+    if (selectionGeneration == _selectionGeneration &&
+        state.currentSong?.id == song.id &&
+        handler.isInitialized) {
+      _refreshNextPreload(keepPlanned: true);
+    }
+  }
+
+  void _refreshNextPreload({bool keepPlanned = false}) {
+    final nextSong = keepPlanned
+        ? _plannedNextSong
+        : _selectNextSong(
+            state.queue,
+            state.currentIndex,
+            shuffleEnabled: state.isShuffleEnabled,
+            repeatMode: state.repeatMode,
+          );
+    _plannedNextSong = nextSong;
+
+    final handler = audioHandler;
+    if (handler == null) return;
+    if (nextSong == null) {
+      unawaited(handler.clearPreloadedSong());
+    } else {
+      unawaited(handler.preloadSong(nextSong));
     }
   }
 }
-

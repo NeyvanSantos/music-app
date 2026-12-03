@@ -1,5 +1,9 @@
 # Release OTA Checklist
 
+> Regra obrigatoria: nunca usar Surge ou URLs `surge.sh`. O APK deve ser
+> enviado ao responsavel, publicado no Dropbox e somente entao registrado no
+> Supabase com link direto HTTPS e SHA-256 validado.
+
 ## Antes do build
 
 - Confirmar que `pubspec.yaml` está com a versão correta ou rodar `python scripts/prepare_release.py`

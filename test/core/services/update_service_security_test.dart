@@ -18,6 +18,13 @@ void main() {
       expect(UpdateService.isValidSha256(null), isFalse);
     });
 
+    test('normalizes uppercase checksum to lowercase for the OTA verifier', () {
+      // O script de release (prepare_release.py) grava o hash em maiúsculas.
+      expect(UpdateService.normalizeSha256('AB' * 32), 'ab' * 32);
+      expect(UpdateService.normalizeSha256('abc123'), isNull);
+      expect(UpdateService.normalizeSha256(null), isNull);
+    });
+
     test('accepts trusted HTTPS update URL', () {
       final uri = UpdateService.parseTrustedUpdateUri(
         'https://www.dropbox.com/scl/fi/file/app-release.apk?dl=0',

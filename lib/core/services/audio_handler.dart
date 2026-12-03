@@ -1,5 +1,7 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:video_player/video_player.dart';
+import 'package:music_app/core/services/audius_service.dart';
+import 'package:music_app/core/services/jamendo_service.dart';
 import 'package:music_app/core/services/youtube_service.dart';
 import 'package:music_app/core/models/song_model.dart';
 import 'package:flutter/foundation.dart';
@@ -8,6 +10,12 @@ class MusicHandler extends BaseAudioHandler with QueueHandler {
   VideoPlayerController? _videoPlayerController;
   DateTime? _lastUpdate;
   bool _isInitialized = false;
+  int _loadGeneration = 0;
+  int _preloadGeneration = 0;
+  bool _completionHandled = false;
+  VideoPlayerController? _preloadedController;
+  String? _preloadedSongId;
+  Future<void>? _preloadOperation;
 
   VideoPlayerController? get controller => _videoPlayerController;
   bool get isInitialized => _isInitialized;
@@ -56,7 +64,11 @@ class MusicHandler extends BaseAudioHandler with QueueHandler {
 
   @override
   Future<void> stop() async {
+    ++_loadGeneration;
+    _isInitialized = false;
+    await clearPreloadedSong();
     if (_videoPlayerController != null) {
+      _videoPlayerController!.removeListener(_onControllerUpdate);
       await _videoPlayerController!.pause();
       await _videoPlayerController!.dispose();
       _videoPlayerController = null;
@@ -86,53 +98,106 @@ class MusicHandler extends BaseAudioHandler with QueueHandler {
     playbackState.add(playbackState.value.copyWith(shuffleMode: shuffleMode));
   }
 
+  Future<void> preloadSong(SongModel song) async {
+    if (_preloadedSongId == song.id) {
+      final pending = _preloadOperation;
+      if (pending != null) await pending;
+      return;
+    }
+
+    await clearPreloadedSong();
+    final generation = ++_preloadGeneration;
+    _preloadedSongId = song.id;
+    final stopwatch = Stopwatch()..start();
+
+    late final Future<void> operation;
+    operation = Future<void>.microtask(() async {
+      try {
+        final controller = await _createInitializedController(song);
+        if (generation != _preloadGeneration || _preloadedSongId != song.id) {
+          await controller.dispose();
+          return;
+        }
+        _preloadedController = controller;
+        debugPrint(
+          'SOMX_PLAYER: Próxima faixa pré-carregada '
+          '(${song.source.displayName}, ${stopwatch.elapsedMilliseconds} ms).',
+        );
+      } catch (error) {
+        if (generation == _preloadGeneration && _preloadedSongId == song.id) {
+          _preloadedSongId = null;
+          debugPrint(
+            'SOMX_PLAYER: Falha no pré-carregamento (${error.runtimeType}).',
+          );
+        }
+      } finally {
+        if (generation == _preloadGeneration) _preloadOperation = null;
+      }
+    });
+    _preloadOperation = operation;
+    await operation;
+  }
+
+  Future<void> clearPreloadedSong() async {
+    ++_preloadGeneration;
+    final controller = _preloadedController;
+    _preloadedController = null;
+    _preloadedSongId = null;
+    _preloadOperation = null;
+    if (controller != null) {
+      try {
+        await controller.dispose();
+      } catch (error) {
+        debugPrint(
+          'SOMX_PLAYER: Falha ao liberar pré-carregamento '
+          '(${error.runtimeType}).',
+        );
+      }
+    }
+  }
+
   @override
   Future<void> seek(Duration position) async {
     if (_videoPlayerController == null) return;
+    if (position < _videoPlayerController!.value.duration) {
+      _completionHandled = false;
+    }
     await _videoPlayerController!.seekTo(position);
   }
 
   /// Carrega e inicia uma nova música
   Future<void> loadSong(SongModel song) async {
+    final generation = ++_loadGeneration;
+    VideoPlayerController? nextController;
     try {
       _isInitialized = false;
+      _completionHandled = false;
+      _lastUpdate = null;
+      _videoPlayerController?.removeListener(_onControllerUpdate);
+      playbackState.add(playbackState.value.copyWith(
+        processingState: AudioProcessingState.loading,
+      ));
 
-      // Cleanup do anterior
-      if (_videoPlayerController != null) {
-        _videoPlayerController!.removeListener(_onControllerUpdate);
-        await _videoPlayerController!.dispose();
+      nextController = await _takePreloadedController(song);
+      debugPrint(
+        nextController == null
+            ? 'SOMX_PLAYER: Pré-carga indisponível; carregando sob demanda.'
+            : 'SOMX_PLAYER: Usando player pré-carregado.',
+      );
+      if (generation != _loadGeneration) {
+        await nextController?.dispose();
+        return;
+      }
+      nextController ??= await _createInitializedController(song);
+
+      if (generation != _loadGeneration) {
+        await nextController.dispose();
+        return;
       }
 
-      String currentId = song.id;
-
-      // Se a música for estática (veio do fallback/dashboard), buscamos o VideoID real
-      if (currentId.startsWith('search:')) {
-        final query = currentId.substring(7); // Remove 'search:'
-        final results = await YouTubeService.searchSongs(query);
-        if (results.isNotEmpty) {
-          currentId = results.first.id;
-        } else {
-          throw Exception('Could not find real YouTube ID for static song');
-        }
-      }
-
-      final streamUrl = await YouTubeService.getStreamUrl(currentId).timeout(
-        const Duration(seconds: 15),
-        onTimeout: () => throw Exception('Timeout ao obter link do YouTube'),
-      );
-
-      if (streamUrl == null) throw Exception('Link de áudio não disponível');
-
-      _videoPlayerController = VideoPlayerController.networkUrl(
-        Uri.parse(streamUrl),
-        videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: true),
-      );
-
-      await _videoPlayerController!.initialize().timeout(
-            const Duration(seconds: 10),
-            onTimeout: () => throw Exception('Timeout ao inicializar player'),
-          );
-
+      final previousController = _videoPlayerController;
+      previousController?.removeListener(_onControllerUpdate);
+      _videoPlayerController = nextController;
       _videoPlayerController!.addListener(_onControllerUpdate);
 
       mediaItem.add(MediaItem(
@@ -156,7 +221,12 @@ class MusicHandler extends BaseAudioHandler with QueueHandler {
 
       _isInitialized = true;
       await _videoPlayerController!.play();
+      await previousController?.dispose();
     } catch (e) {
+      if (nextController != null && nextController != _videoPlayerController) {
+        await nextController.dispose();
+      }
+      if (generation != _loadGeneration) return;
       debugPrint('SOMX_ERROR: Erro fatal no AudioHandler: $e');
       _isInitialized = false;
 
@@ -167,13 +237,96 @@ class MusicHandler extends BaseAudioHandler with QueueHandler {
     }
   }
 
+  Future<VideoPlayerController?> _takePreloadedController(
+    SongModel song,
+  ) async {
+    if (_preloadedSongId != song.id) {
+      await clearPreloadedSong();
+      return null;
+    }
+
+    final pending = _preloadOperation;
+    if (pending != null) await pending;
+    if (_preloadedSongId != song.id) return null;
+
+    final controller = _preloadedController;
+    _preloadedController = null;
+    _preloadedSongId = null;
+    _preloadOperation = null;
+    ++_preloadGeneration;
+    return controller;
+  }
+
+  Future<VideoPlayerController> _createInitializedController(
+    SongModel song,
+  ) async {
+    late final String? streamUrl;
+    if (song.source == SongSource.audius) {
+      final trackId = song.providerTrackId;
+      if (trackId == null || trackId.isEmpty) {
+        throw StateError('Audius track is missing its provider ID.');
+      }
+      streamUrl = await AudiusService.getStreamUrl(trackId).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => throw Exception('Timeout ao obter link do Audius'),
+      );
+    } else if (song.source == SongSource.jamendo) {
+      final trackId = song.providerTrackId;
+      if (trackId == null || trackId.isEmpty) {
+        throw StateError('Jamendo track is missing its provider ID.');
+      }
+      streamUrl = await JamendoService.getStreamUrl(trackId).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => throw Exception('Timeout ao obter link do Jamendo'),
+      );
+    } else {
+      String currentId = song.id;
+      if (currentId.startsWith('search:')) {
+        final query = currentId.substring(7);
+        final results = await YouTubeService.searchSongs(query);
+        if (results.isNotEmpty) {
+          currentId = results.first.id;
+        } else {
+          throw Exception('Could not find real YouTube ID for static song');
+        }
+      }
+
+      streamUrl = await YouTubeService.getStreamUrl(currentId).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => throw Exception('Timeout ao obter link do YouTube'),
+      );
+    }
+
+    if (streamUrl == null || streamUrl.isEmpty) {
+      throw Exception('Link de áudio não disponível');
+    }
+
+    final controller = VideoPlayerController.networkUrl(
+      Uri.parse(streamUrl),
+      videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: true),
+    );
+    try {
+      await controller.initialize().timeout(
+            const Duration(seconds: 10),
+            onTimeout: () => throw Exception('Timeout ao inicializar player'),
+          );
+      return controller;
+    } catch (_) {
+      await controller.dispose();
+      rethrow;
+    }
+  }
+
   void _onControllerUpdate() {
-    if (_videoPlayerController == null) return;
+    if (_videoPlayerController == null || !_isInitialized) return;
 
     final now = DateTime.now();
     final isFinished = _videoPlayerController!.value.position >=
             _videoPlayerController!.value.duration &&
         _videoPlayerController!.value.duration != Duration.zero;
+
+    if (!isFinished) _completionHandled = false;
+    if (isFinished && _completionHandled) return;
 
     // Sincroniza estado com o sistema
     if (_lastUpdate == null ||
@@ -188,14 +341,17 @@ class MusicHandler extends BaseAudioHandler with QueueHandler {
             : Duration.zero,
       ));
 
-      if (isFinished) {
+      if (isFinished && !_completionHandled) {
+        _completionHandled = true;
         // Se o modo de repetição for 'one', reiniciamos a música atual imediatamente
         if (playbackState.value.repeatMode == AudioServiceRepeatMode.one) {
-          seek(Duration.zero);
-          play();
+          _videoPlayerController!.seekTo(Duration.zero).then((_) {
+            if (_isInitialized) play();
+          });
         } else {
           playbackState.add(playbackState.value.copyWith(
             processingState: AudioProcessingState.completed,
+            playing: false,
           ));
         }
       }

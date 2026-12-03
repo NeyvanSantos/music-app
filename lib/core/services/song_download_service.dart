@@ -47,6 +47,12 @@ class SongDownloadService {
     SongModel song, {
     void Function(int received, int total)? onProgress,
   }) async {
+    if (song.source == SongSource.audius || song.source == SongSource.jamendo) {
+      throw UnsupportedError(
+        'Downloads are not enabled for ${song.source.displayName} tracks.',
+      );
+    }
+
     final tempDir = await _getTemporaryDownloadDirectory();
     final isYouTubeSource = song.source == SongSource.youtube &&
         (song.audioUrl == null || song.audioUrl!.trim().isEmpty);

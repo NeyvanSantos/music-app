@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:music_app/core/models/song_model.dart';
+import 'package:music_app/core/services/deezer_chart_service.dart';
 import 'package:music_app/core/services/youtube_service.dart';
 import 'package:music_app/core/providers/songs_cache_provider.dart';
 
@@ -38,6 +41,12 @@ final List<SongModel> _fallbackTrendingSongs = [
 
 final genreTopSongsProvider =
     FutureProvider<Map<String, List<SongModel>>>((ref) async {
+  final refreshTimer = Timer(
+    const Duration(minutes: 15),
+    ref.invalidateSelf,
+  );
+  ref.onDispose(refreshTimer.cancel);
+
   final result = {
     'FUNK': [
       SongModel(
@@ -329,6 +338,21 @@ final genreTopSongsProvider =
     ],
   };
   // Cache todas as músicas
+  final liveCharts = await Future.wait(
+    result.keys.map(
+      (genre) async => MapEntry(
+        genre,
+        await DeezerChartService.getGenreTopSongs(genre, count: 10),
+      ),
+    ),
+  );
+
+  for (final chart in liveCharts) {
+    if (chart.value.length == 10) {
+      result[chart.key] = chart.value;
+    }
+  }
+
   for (final songs in result.values) {
     cacheSongsLater(ref, songs);
   }

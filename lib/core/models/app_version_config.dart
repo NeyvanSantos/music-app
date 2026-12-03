@@ -19,15 +19,21 @@ class AppVersionConfig extends Equatable {
   });
 
   factory AppVersionConfig.fromMap(Map<String, dynamic> map) {
-    final rawChannel = (map['channel'] as String? ?? 'stable').trim();
+    String text(Object? value, String fallback) =>
+        value is String ? value.trim() : fallback;
+    final rawChannel = text(map['channel'], 'stable');
 
     return AppVersionConfig(
       channel: rawChannel.isEmpty ? 'stable' : rawChannel.toLowerCase(),
-      latestVersion: map['latest_version'] as String? ?? '1.0.0',
-      updateUrl: map['update_url'] as String? ?? '',
-      apkSha256: map['apk_sha256'] as String?,
-      isMandatory: map['is_mandatory'] as bool? ?? true,
-      whatsNew: List<String>.from(map['whats_new'] ?? []),
+      latestVersion: text(map['latest_version'], '1.0.0'),
+      updateUrl: text(map['update_url'], ''),
+      apkSha256:
+          map['apk_sha256'] is String ? map['apk_sha256'] as String : null,
+      isMandatory:
+          map['is_mandatory'] is bool ? map['is_mandatory'] as bool : true,
+      whatsNew: map['whats_new'] is List
+          ? (map['whats_new'] as List).whereType<String>().toList()
+          : const [],
     );
   }
 

@@ -5,8 +5,59 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:music_app/core/providers/songs_cache_provider.dart';
 import 'package:music_app/core/models/playlist_model.dart';
+import 'package:music_app/core/models/song_model.dart';
 import 'package:music_app/features/player/presentation/providers/player_provider.dart';
+import 'package:music_app/features/player/presentation/widgets/song_options_bottom_sheet.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:music_app/features/library/presentation/providers/library_providers.dart';
+
+/// Resolve a playlist pelo ID da rota, permitindo abrir `/playlist/:id`
+/// sem depender do `extra` (deep links e restauração de estado).
+class PlaylistDetailPageFromId extends ConsumerWidget {
+  final String playlistId;
+
+  const PlaylistDetailPageFromId({super.key, required this.playlistId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playlists = ref.watch(userPlaylistsProvider);
+    PlaylistModel? playlist;
+    for (final item in playlists) {
+      if (item.id == playlistId) {
+        playlist = item;
+        break;
+      }
+    }
+
+    if (playlist == null) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'Playlist não encontrada',
+                style: GoogleFonts.manrope(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.onSurface,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextButton(
+                onPressed: () => context.pop(),
+                child: const Text('Voltar'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return PlaylistDetailPage(playlist: playlist);
+  }
+}
 
 class PlaylistDetailPage extends ConsumerWidget {
   final PlaylistModel playlist;
@@ -18,6 +69,13 @@ class PlaylistDetailPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final playlist = ref
+            .watch(userPlaylistsProvider)
+            .where(
+              (item) => item.id == this.playlist.id,
+            )
+            .firstOrNull ??
+        this.playlist;
     return Scaffold(
       backgroundColor: AppColors.background,
       body: CustomScrollView(
@@ -133,9 +191,11 @@ class PlaylistDetailPage extends ConsumerWidget {
                   )
                 : Consumer(
                     builder: (context, ref, _) {
-                      final cachedSongs = ref
-                          .watch(songsCacheProvider.notifier)
-                          .getSongs(playlist.songIds);
+                      final cache = ref.watch(songsCacheProvider);
+                      final cachedSongs = playlist.songIds
+                          .map((id) => cache[id])
+                          .whereType<SongModel>()
+                          .toList();
 
                       if (cachedSongs.isEmpty && playlist.songIds.isNotEmpty) {
                         return Padding(
@@ -245,7 +305,13 @@ class PlaylistDetailPage extends ConsumerWidget {
                                 color: AppColors.onSurfaceVariant,
                               ),
                               onPressed: () {
-                                // Menu de opções
+                                showModalBottomSheet(
+                                  context: context,
+                                  backgroundColor: Colors.transparent,
+                                  isScrollControlled: true,
+                                  builder: (_) =>
+                                      SongOptionsBottomSheet(song: song),
+                                );
                               },
                             ),
                             onTap: () {

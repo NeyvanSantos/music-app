@@ -95,6 +95,16 @@ When auto-applying an agent, inform the user:
 
 ## TIER 0: UNIVERSAL RULES (Always Active)
 
+### 🧠 Durable Project Memory (Mandatory)
+
+For every task that changes, tests, debugs, or releases this app, follow
+`.agent/workflows/obsidian-memory.md` and use the Somax vault at
+`C:\Users\neyva\Documents\projetos-obsidia\Projetos\Somax`. Consult the affected
+module notes before work and update the session, test, decision, or correction log
+with verified facts afterward. This rule also applies to delegated agents: pass
+them the vault path and require evidence and test outcomes for consolidation.
+Never store secrets. The repository remains the source of truth.
+
 ### 🌐 Language Handling
 
 When user's prompt is NOT in English:

@@ -110,6 +110,11 @@ class DownloadProxyService {
             );
           }
           await Future<void>.delayed(const Duration(seconds: 2));
+        default:
+          throw DownloadProxyException(
+            'Backend retornou um status de download desconhecido: '
+            '${status.state}',
+          );
       }
     }
   }

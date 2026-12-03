@@ -5,6 +5,7 @@ import 'package:music_app/core/theme/app_colors.dart';
 import 'package:music_app/features/player/presentation/providers/sleep_timer_provider.dart';
 import 'package:music_app/features/player/presentation/providers/player_provider.dart';
 import 'package:music_app/features/player/presentation/widgets/add_to_playlist_sheet.dart';
+import 'package:music_app/features/player/presentation/widgets/equalizer_sheet.dart';
 
 class PlayerMenuBottomSheet extends ConsumerWidget {
   const PlayerMenuBottomSheet({super.key});
@@ -56,16 +57,20 @@ class PlayerMenuBottomSheet extends ConsumerWidget {
               context,
               icon: Icons.playlist_add_rounded,
               title: 'Adicionar à Playlist',
-              subtitle: 'Salvar no Firebase',
+              subtitle: 'Salvar na sua biblioteca',
               onTap: () {
-                Navigator.pop(context);
-                if (currentSong != null) {
-                  showModalBottomSheet(
-                    context: context,
-                    backgroundColor: Colors.transparent,
-                    builder: (context) => AddToPlaylistSheet(song: currentSong),
-                  );
-                }
+                final song = currentSong;
+                if (song == null) return;
+
+                // O contexto deste sheet deixa de ser válido após o pop.
+                final navigator = Navigator.of(context);
+                navigator.pop();
+                showModalBottomSheet(
+                  context: navigator.context,
+                  backgroundColor: Colors.transparent,
+                  isScrollControlled: true,
+                  builder: (context) => AddToPlaylistSheet(song: song),
+                );
               },
             ),
 
@@ -177,46 +182,8 @@ class PlayerMenuBottomSheet extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        padding: const EdgeInsets.all(24),
-        decoration: const BoxDecoration(
-          color: Color(0xFF121212),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Presets do Equalizador',
-              style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 24),
-            GridView.count(
-              shrinkWrap: true,
-              crossAxisCount: 2,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              childAspectRatio: 2.5,
-              children: ['Normal', 'Bass Boost', 'Vocal', 'Pop']
-                  .map((preset) => OutlinedButton(
-                        onPressed: () => Navigator.pop(context),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: Colors.white12),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16)),
-                        ),
-                        child: Text(preset,
-                            style: const TextStyle(color: Colors.white)),
-                      ))
-                  .toList(),
-            ),
-            const SizedBox(height: 16),
-          ],
-        ),
-      ),
+      isScrollControlled: true,
+      builder: (_) => const EqualizerSheet(),
     );
   }
 }

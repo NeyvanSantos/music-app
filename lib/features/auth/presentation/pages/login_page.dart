@@ -131,8 +131,16 @@ class LoginPage extends ConsumerWidget {
                       : Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(Icons.g_mobiledata_rounded, size: 32),
-                            const SizedBox(width: 8),
+                            ClipOval(
+                              child: Image.asset(
+                                'assets/icons/google_logo.png',
+                                width: 28,
+                                height: 28,
+                                fit: BoxFit.cover,
+                                excludeFromSemantics: true,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
                             Text(
                               'ENTRAR COM GOOGLE',
                               style: GoogleFonts.manrope(
@@ -157,12 +165,14 @@ class LoginPage extends ConsumerWidget {
                           .read(authControllerProvider.notifier)
                           .enterAsGuest(),
                   style: ButtonStyle(
-                    foregroundColor: WidgetStateColor.resolveWith((states) => AppColors.primary),
+                    foregroundColor: WidgetStateColor.resolveWith(
+                        (states) => AppColors.primary),
                     overlayColor: WidgetStateProperty.all(Colors.transparent),
                     textStyle: WidgetStateProperty.resolveWith((states) {
                       final style = AppTypography.titleMedium;
                       if (states.contains(WidgetState.pressed)) {
-                        return style.copyWith(decoration: TextDecoration.underline);
+                        return style.copyWith(
+                            decoration: TextDecoration.underline);
                       }
                       return style.copyWith(decoration: TextDecoration.none);
                     }),

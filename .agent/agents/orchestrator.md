@@ -201,6 +201,13 @@ Finally, use the test-engineer to identify missing test coverage.
 ```
 
 ### Agent Chaining with Context
+
+For this project, every handoff must also include the Obsidian memory requirement
+from `.agent/workflows/obsidian-memory.md`, the vault path
+`C:\Users\neyva\Documents\projetos-obsidia\Projetos\Somax`, and links to the
+affected module notes. Ask each agent for evidence and exact test outcomes; the
+orchestrator owns the final memory updates and session log.
+
 ```
 Use the frontend-specialist to analyze React components, 
 then have the test-engineer generate tests for the identified components.

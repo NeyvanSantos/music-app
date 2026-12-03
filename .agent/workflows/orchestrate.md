@@ -154,6 +154,9 @@ When invoking ANY subagent, you MUST include:
 2. **Decisions Made:** All user answers to Socratic questions
 3. **Previous Agent Work:** Summary of what previous agents did
 4. **Current Plan State:** If plan files exist in workspace, include them
+5. **Obsidian Memory Rule:** Vault path, `.agent/workflows/obsidian-memory.md`,
+   and the relevant module notes. Require evidence-backed findings and exact test
+   outcomes; the orchestrator must consolidate them in `Memória/Sessões de Trabalho.md`.
 
 **Example with FULL context:**
 ```

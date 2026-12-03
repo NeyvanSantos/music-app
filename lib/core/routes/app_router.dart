@@ -120,9 +120,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) {
           final playlist = state.extra as PlaylistModel?;
           if (playlist == null) {
-            return const NoTransitionPage(
-              child: Scaffold(
-                body: Center(child: Text('Playlist não encontrada')),
+            return NoTransitionPage(
+              child: PlaylistDetailPageFromId(
+                playlistId: state.pathParameters['id'] ?? '',
               ),
             );
           }

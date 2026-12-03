@@ -6,7 +6,8 @@ import 'package:music_app/core/theme/app_colors.dart';
 import 'package:music_app/features/player/presentation/providers/player_provider.dart';
 import 'package:music_app/features/library/presentation/providers/library_providers.dart';
 import 'package:music_app/features/player/presentation/widgets/add_to_playlist_sheet.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:music_app/core/widgets/song_artwork.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class SongOptionsBottomSheet extends ConsumerWidget {
   final SongModel song;
@@ -51,11 +52,15 @@ class SongOptionsBottomSheet extends ConsumerWidget {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: CachedNetworkImage(
-                      imageUrl: song.thumbnailUrl ?? '',
+                    child: SongArtwork(
+                      song: song,
                       width: 60,
                       height: 60,
-                      fit: BoxFit.cover,
+                      memCacheWidth: 120,
+                      fallback: const Icon(
+                        Icons.music_note_rounded,
+                        color: AppColors.onSurfaceVariant,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 16),
@@ -92,14 +97,30 @@ class SongOptionsBottomSheet extends ConsumerWidget {
             const SizedBox(height: 24),
             const Divider(color: Colors.white10, height: 1),
 
+            if (song.externalUrl != null)
+              _buildMenuItem(
+                context,
+                icon: Icons.open_in_new_rounded,
+                title: 'Abrir faixa no ${song.source.displayName}',
+                onTap: () => _openExternalLink(context, song.externalUrl),
+              ),
+
+            if (song.licenseUrl != null)
+              _buildMenuItem(
+                context,
+                icon: Icons.article_outlined,
+                title: 'Ver licença Creative Commons',
+                onTap: () => _openExternalLink(context, song.licenseUrl),
+              ),
+
             // Opções
             _buildMenuItem(
               context,
               icon: Icons.play_arrow_rounded,
               title: 'Tocar Agora',
               onTap: () {
+                ref.read(playerProvider.notifier).playNow(song);
                 Navigator.pop(context);
-                ref.read(playerProvider.notifier).setSong(song);
               },
             ),
 
@@ -108,12 +129,12 @@ class SongOptionsBottomSheet extends ConsumerWidget {
               icon: Icons.playlist_play_rounded,
               title: 'Tocar em Seguida',
               onTap: () {
-                Navigator.pop(context);
                 ref.read(playerProvider.notifier).playNext(song);
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                       content: Text('Adicionado para tocar em seguida')),
                 );
+                Navigator.pop(context);
               },
             ),
 
@@ -122,11 +143,11 @@ class SongOptionsBottomSheet extends ConsumerWidget {
               icon: Icons.queue_music_rounded,
               title: 'Adicionar à Fila',
               onTap: () {
-                Navigator.pop(context);
                 ref.read(playerProvider.notifier).addToQueue(song);
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Adicionado ao final da fila')),
                 );
+                Navigator.pop(context);
               },
             ),
 
@@ -135,9 +156,12 @@ class SongOptionsBottomSheet extends ConsumerWidget {
               icon: Icons.playlist_add_rounded,
               title: 'Colocar na Playlist',
               onTap: () {
-                Navigator.pop(context);
+                // Usa o contexto do Navigator: o contexto do sheet atual deixa
+                // de ser válido assim que ele é fechado.
+                final navigator = Navigator.of(context);
+                navigator.pop();
                 showModalBottomSheet(
-                  context: context,
+                  context: navigator.context,
                   backgroundColor: Colors.transparent,
                   isScrollControlled: true,
                   builder: (context) => AddToPlaylistSheet(song: song),
@@ -163,6 +187,27 @@ class SongOptionsBottomSheet extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _openExternalLink(BuildContext context, String? value) async {
+    final uri = value == null ? null : Uri.tryParse(value);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('O link desta faixa não é válido.')),
+      );
+      return;
+    }
+
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!context.mounted) return;
+    if (!opened) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Não foi possível abrir o link da faixa.')),
+      );
+      return;
+    }
+    Navigator.pop(context);
   }
 
   Widget _buildMenuItem(

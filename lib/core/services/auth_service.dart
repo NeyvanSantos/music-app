@@ -53,8 +53,15 @@ class AuthService {
       }
 
       // 1. Autenticação básica
-      final GoogleSignInAccount googleUser = await _googleSignIn.authenticate();
-      if (googleUser == null) return null;
+      // `authenticate()` não retorna nulo: o cancelamento do usuário chega
+      // como exceção e é tratado como "nenhum login feito".
+      final GoogleSignInAccount googleUser;
+      try {
+        googleUser = await _googleSignIn.authenticate();
+      } on GoogleSignInException catch (e) {
+        if (e.code == GoogleSignInExceptionCode.canceled) return null;
+        rethrow;
+      }
 
       // 2. Obtenção do idToken
       final GoogleSignInAuthentication googleAuth = googleUser.authentication;

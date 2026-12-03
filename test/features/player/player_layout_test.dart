@@ -64,5 +64,29 @@ void main() {
       // Verificar se ainda temos o cabeçalho (garante que não houve crash total)
       expect(find.text('TOCANDO AGORA'), findsOneWidget);
     });
+
+    testWidgets('Modo Música mantém os controles dentro da tela',
+        (tester) async {
+      tester.view.physicalSize = const Size(393, 873);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(createTestWidget(song: mockSong));
+      await tester.tap(find.text('Vídeo'));
+      await tester.pump(const Duration(milliseconds: 300));
+      final mediaContainer = find.byType(AspectRatio);
+      final videoSize = tester.getSize(mediaContainer);
+      await tester.tap(find.text('Música'));
+      await tester.pump(const Duration(milliseconds: 300));
+      final musicSize = tester.getSize(mediaContainer);
+
+      final playButton = find.byIcon(Icons.play_arrow_rounded);
+      expect(find.byType(YouTubeVideoPlayer), findsNothing);
+      expect(musicSize.width, closeTo(videoSize.width, 0.1));
+      expect(musicSize.height, closeTo(videoSize.height, 0.1));
+      expect(tester.getRect(playButton).bottom, lessThan(873));
+      expect(tester.takeException(), isNull);
+    });
   });
 }
