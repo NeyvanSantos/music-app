@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:music_app/core/services/local_storage_service.dart';
-import 'package:music_app/core/services/song_download_service.dart';
 import 'package:music_app/core/theme/app_colors.dart';
 import 'package:music_app/features/player/presentation/providers/player_provider.dart';
 import 'package:music_app/features/player/domain/models/player_state.dart';
@@ -15,59 +14,6 @@ import 'package:music_app/features/settings/presentation/providers/settings_prov
 import 'package:music_app/features/player/presentation/widgets/player_menu_bottom_sheet.dart';
 import 'package:music_app/features/player/presentation/widgets/queue_bottom_sheet.dart';
 import 'package:url_launcher/url_launcher.dart';
-
-final downloadedSongsProvider =
-    NotifierProvider<DownloadedSongsNotifier, List<SongModel>>(
-  DownloadedSongsNotifier.new,
-);
-
-final downloadingSongsProvider =
-    NotifierProvider<DownloadingSongsNotifier, Set<String>>(
-  DownloadingSongsNotifier.new,
-);
-
-final downloadProgressProvider =
-    NotifierProvider<DownloadProgressNotifier, Map<String, double>>(
-  DownloadProgressNotifier.new,
-);
-
-class DownloadedSongsNotifier extends Notifier<List<SongModel>> {
-  @override
-  List<SongModel> build() => LocalStorageService.getDownloads();
-
-  void upsert(SongModel song) {
-    state = [
-      song,
-      ...state.where((item) => item.id != song.id),
-    ];
-  }
-}
-
-class DownloadingSongsNotifier extends Notifier<Set<String>> {
-  @override
-  Set<String> build() => <String>{};
-
-  void add(String songId) {
-    state = {...state, songId};
-  }
-
-  void remove(String songId) {
-    state = Set<String>.from(state)..remove(songId);
-  }
-}
-
-class DownloadProgressNotifier extends Notifier<Map<String, double>> {
-  @override
-  Map<String, double> build() => <String, double>{};
-
-  void set(String songId, double progress) {
-    state = {...state, songId: progress};
-  }
-
-  void clear(String songId) {
-    state = Map<String, double>.from(state)..remove(songId);
-  }
-}
 
 class PlayerPage extends ConsumerWidget {
   final SongModel? song;
@@ -107,13 +53,6 @@ class PlayerPage extends ConsumerWidget {
     final title = currentSong.title;
     final artist = currentSong.artist;
     final isYouTube = currentSong.source == SongSource.youtube;
-    final downloadedSongs = ref.watch(downloadedSongsProvider);
-    final isDownloaded =
-        downloadedSongs.any((song) => song.id == currentSong.id);
-    final downloadingSongs = ref.watch(downloadingSongsProvider);
-    final isDownloading = downloadingSongs.contains(currentSong.id);
-    final progressMap = ref.watch(downloadProgressProvider);
-    final downloadProgress = progressMap[currentSong.id] ?? 0;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -557,80 +496,14 @@ class PlayerPage extends ConsumerWidget {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               IconButton(
-                                icon: Icon(
-                                  isDownloading
-                                      ? Icons.downloading_rounded
-                                      : (isDownloaded
-                                          ? Icons.download_done_rounded
-                                          : Icons.download_rounded),
-                                ),
-                                color: isDownloading || isDownloaded
-                                    ? AppColors.primary
-                                    : AppColors.onSurfaceVariant,
+                                tooltip: 'Letra',
+                                icon: const Icon(Icons.lyrics_outlined),
+                                color: AppColors.onSurfaceVariant,
                                 iconSize: 22,
-                                onPressed: (!isYouTube ||
-                                        isDownloading ||
-                                        isDownloaded)
-                                    ? null
-                                    : () async {
-                                        final downloadingNotifier = ref.read(
-                                          downloadingSongsProvider.notifier,
-                                        );
-                                        final progressNotifier = ref.read(
-                                          downloadProgressProvider.notifier,
-                                        );
-
-                                        downloadingNotifier.add(currentSong.id);
-                                        progressNotifier.set(currentSong.id, 0);
-
-                                        try {
-                                          final downloadResult =
-                                              await SongDownloadService
-                                                  .downloadSong(
-                                            currentSong,
-                                            onProgress: (received, total) {
-                                              if (total <= 0) return;
-                                              progressNotifier.set(
-                                                currentSong.id,
-                                                received / total,
-                                              );
-                                            },
-                                          );
-
-                                          ref
-                                              .read(downloadedSongsProvider
-                                                  .notifier)
-                                              .upsert(downloadResult.song);
-
-                                          if (!context.mounted) return;
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                downloadResult.fromCache
-                                                    ? 'Musica baixada do cache com sucesso.'
-                                                    : 'Musica baixada com sucesso.',
-                                              ),
-                                            ),
-                                          );
-                                        } catch (e) {
-                                          if (!context.mounted) return;
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                SongDownloadService
-                                                    .toUserMessage(e),
-                                              ),
-                                            ),
-                                          );
-                                        } finally {
-                                          downloadingNotifier
-                                              .remove(currentSong.id);
-                                          progressNotifier
-                                              .clear(currentSong.id);
-                                        }
-                                      },
+                                onPressed: () => context.pushNamed(
+                                  'playerLyrics',
+                                  extra: currentSong,
+                                ),
                               ),
                               IconButton(
                                 icon: const Icon(Icons.playlist_play_rounded),
@@ -650,40 +523,6 @@ class PlayerPage extends ConsumerWidget {
                             ],
                           ),
                         ),
-
-                        if (isDownloading)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 32),
-                            child: Column(
-                              children: [
-                                const SizedBox(height: 8),
-                                LinearProgressIndicator(
-                                  value: downloadProgress > 0
-                                      ? downloadProgress
-                                      : null,
-                                  minHeight: 3,
-                                  backgroundColor:
-                                      AppColors.surfaceContainerHighest,
-                                  valueColor:
-                                      const AlwaysStoppedAnimation<Color>(
-                                    AppColors.primary,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    'Baixando musica... ${(downloadProgress * 100).clamp(0, 100).toStringAsFixed(0)}%',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
 
                         const SizedBox(height: 16),
                       ],
@@ -790,7 +629,7 @@ class _VideoMusicToggle extends ConsumerWidget {
             style: GoogleFonts.inter(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: isSelected ? Colors.white : AppColors.onSurfaceVariant,
+              color: isSelected ? AppColors.onPrimary : AppColors.onSurfaceVariant,
             ),
           ),
         ),
