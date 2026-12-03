@@ -30,8 +30,8 @@ class LibraryPage extends ConsumerWidget {
   const LibraryPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isGuest = ref.watch(isGuestProvider);
+  ConsumerState<LibraryPage> createState() => _LibraryPageState();
+}
 
     if (isGuest) {
       return Scaffold(

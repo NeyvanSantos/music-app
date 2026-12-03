@@ -3,6 +3,15 @@ import 'package:music_app/core/models/playlist_model.dart';
 import 'package:music_app/core/models/song_model.dart';
 import 'package:music_app/core/providers/songs_cache_provider.dart';
 import 'package:music_app/core/services/local_storage_service.dart';
+import 'package:music_app/core/services/device_music_service.dart';
+
+final downloadedSongsProvider = Provider<List<SongModel>>((ref) {
+  return LocalStorageService.getDownloads();
+});
+
+final deviceSongsProvider = FutureProvider<List<SongModel>>((ref) async {
+  return DeviceMusicService.loadInternalSongs();
+});
 
 /// Notifier para as Playlists do usuário salvas localmente.
 class UserPlaylistsNotifier extends Notifier<List<PlaylistModel>> {

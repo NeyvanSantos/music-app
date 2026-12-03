@@ -120,6 +120,52 @@ class YouTubeService {
     }
   }
 
+  static Future<void> preloadStreamUrls(Iterable<SongModel> songs,
+      {int count = 6}) async {
+    final ids = songs
+        .where((song) => song.source == SongSource.youtube)
+        .map((song) => song.youtubeId ?? song.id)
+        .where((id) => id.isNotEmpty && !id.startsWith('search:'))
+        .take(count)
+        .toList();
+    for (var index = 0; index < ids.length; index += 2) {
+      final end = index + 2 < ids.length ? index + 2 : ids.length;
+      await Future.wait(ids.sublist(index, end).map(getStreamUrl));
+    }
+  }
+
+  static Future<List<SongModel>> resolveChartSongs(
+      Iterable<({String title, String artist})> tracks,
+      {int count = 10}) async {
+    final client = _yt;
+    try {
+      final resolved = await Future.wait(tracks.map((track) async {
+        try {
+          final results = await client.search
+              .search('${track.title} ${track.artist} official audio');
+          for (final video in results) {
+            final duration = video.duration;
+            if (duration != null &&
+                duration >= const Duration(minutes: 1) &&
+                duration <= const Duration(minutes: 10)) {
+              return SongModel.fromYouTube(video)
+                  .copyWith(title: track.title, artist: track.artist);
+            }
+          }
+        } catch (_) {}
+        return null;
+      }));
+      final seen = <String>{};
+      return resolved
+          .whereType<SongModel>()
+          .where((song) => seen.add(song.id))
+          .take(count)
+          .toList();
+    } finally {
+      if (_mockYt == null) client.close();
+    }
+  }
+
   static Future<String> downloadAudioStreamToFile(
     String videoId,
     File destinationFile, {

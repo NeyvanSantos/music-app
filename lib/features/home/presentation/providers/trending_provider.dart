@@ -5,6 +5,7 @@ import 'package:music_app/core/models/song_model.dart';
 import 'package:music_app/core/services/deezer_chart_service.dart';
 import 'package:music_app/core/services/youtube_service.dart';
 import 'package:music_app/core/providers/songs_cache_provider.dart';
+import 'package:music_app/core/services/deezer_chart_service.dart';
 
 /// Provider que busca as músicas em alta do YouTube em tempo real.
 /// Retorna as 3 músicas mais populares do momento para o carrossel da Home.

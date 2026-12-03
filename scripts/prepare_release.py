@@ -4,11 +4,25 @@ import re
 import subprocess
 from urllib.parse import urlparse
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 PUBSPEC_PATH = Path('pubspec.yaml')
 ANDROID_LOCAL_PROPERTIES = Path('android/local.properties')
 APK_PATH = Path('build/app/outputs/flutter-apk/app-release.apk')
 RELEASE_OUTPUT_DIR = Path('build/release_metadata')
+
+
+def normalize_dropbox_url(value):
+    parsed = urlparse(value.strip())
+    if parsed.scheme != 'https' or parsed.hostname not in {
+        'dropbox.com',
+        'www.dropbox.com',
+    }:
+        raise ValueError('Informe um link HTTPS compartilhado do Dropbox.')
+
+    query = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    query['dl'] = '1'
+    return urlunparse(parsed._replace(query=urlencode(query)))
 
 
 def increment_version(version_str):
